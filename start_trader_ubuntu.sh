@@ -52,6 +52,13 @@ fi
 source "$CONDA_BASE/etc/profile.d/conda.sh"
 echo "[OK] conda base: $CONDA_BASE"
 
+# ---------- 1.5 接受 conda 默认频道服务条款（新版 conda 必须）----------
+if conda tos --help >/dev/null 2>&1; then
+  echo "[INFO] 接受 conda 默认频道服务条款 (ToS) ..."
+  conda tos accept --override-channels --channel https://repo.anaconda.com/pkgs/main >/dev/null 2>&1 || true
+  conda tos accept --override-channels --channel https://repo.anaconda.com/pkgs/r >/dev/null 2>&1 || true
+fi
+
 # ---------- 2. 创建/复用 trader 环境 ----------
 if conda env list | awk '{print $1}' | grep -qx "$ENV_NAME"; then
   echo "[OK] 已存在 conda 环境: $ENV_NAME"
