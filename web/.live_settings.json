@@ -1,0 +1,11 @@
+{
+  "symbol": "BTCUSDT",
+  "interval": "15m",
+  "source": "binance_spot",
+  "orderflow": true,
+  "heat_ai": true,
+  "atr_mult": 0.75,
+  "min_tp1_atr": 3.0,
+  "cards_per_side": 30,
+  "feishu_webhook_url": ""
+}
