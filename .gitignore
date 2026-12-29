@@ -22,7 +22,6 @@ knowledge/cards/*.jsonl.tmp
 viz/ep_*.json
 
 # ʵ�����в���
-episodes_live/
 knowledge/cards_live/
 knowledge/cards/compressed_out/
 viz/index.json
