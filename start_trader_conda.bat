@@ -40,6 +40,21 @@ rem 1) optional override, 2) conda.exe lookup, 3) common install dirs
 set "PY="
 if defined TRADER_PY if exist "%TRADER_PY%" set "PY=%TRADER_PY%"
 
+if not defined PY if defined CONDA_PREFIX (
+  if exist "%CONDA_PREFIX%\python.exe" set "PY=%CONDA_PREFIX%\python.exe"
+)
+if not defined PY if defined CONDA_PREFIX (
+  if exist "%CONDA_PREFIX%\..\trader\python.exe" set "PY=%CONDA_PREFIX%\..\trader\python.exe"
+)
+if not defined PY if defined CONDA_EXE (
+  if exist "%CONDA_EXE%" (
+    for /f "usebackq delims=" %%I in (`"%CONDA_EXE%" env list 2^>nul ^| findstr /b /c:"trader " 2^>nul`) do (
+      for /f "tokens=2 delims= " %%J in ("%%I") do (
+        if exist "%%J\python.exe" set "PY=%%J\python.exe"
+      )
+    )
+  )
+)
 if not defined PY (
   for /f "usebackq delims=" %%I in (`conda.exe env list 2^>nul ^| findstr /b /c:"trader " 2^>nul`) do (
     for /f "tokens=2 delims= " %%J in ("%%I") do (
@@ -56,20 +71,42 @@ if not defined PY (
 )
 if not defined PY (
   for %%D in (
+    "D:\soft\miniconda\envs\trader\python.exe"
     "D:\soft\miniconda3\envs\trader\python.exe"
+    "D:\miniconda3\envs\trader\python.exe"
+    "D:\miniconda\envs\trader\python.exe"
+    "D:\anaconda3\envs\trader\python.exe"
     "C:\Users\%USERNAME%\miniconda3\envs\trader\python.exe"
+    "C:\Users\%USERNAME%\miniconda\envs\trader\python.exe"
     "C:\Users\%USERNAME%\anaconda3\envs\trader\python.exe"
     "C:\ProgramData\miniconda3\envs\trader\python.exe"
+    "C:\ProgramData\miniconda\envs\trader\python.exe"
     "C:\ProgramData\anaconda3\envs\trader\python.exe"
+    "C:\miniconda3\envs\trader\python.exe"
+    "C:\anaconda3\envs\trader\python.exe"
   ) do (
     if not defined PY if exist "%%~D" set "PY=%%~D"
   )
 )
 
+rem Broad scan of common conda roots on fixed drives as a last resort.
+if not defined PY (
+  for %%B in (C D E F) do (
+    for %%R in (miniconda3 miniconda anaconda3 anaconda conda soft\miniconda3 soft\miniconda) do (
+      if not defined PY if exist "%%B:\%%R\envs\trader\python.exe" set "PY=%%B:\%%R\envs\trader\python.exe"
+    )
+  )
+)
+
 if not defined PY (
   echo [ERROR] conda env "trader" not found.
-  echo         Run: conda env list
-  echo         Then set TRADER_PY to your env python.exe before running this script.
+  echo         Diagnostics:
+  echo           CONDA_EXE    = %CONDA_EXE%
+  echo           CONDA_PREFIX = %CONDA_PREFIX%
+  echo           TRADER_PY    = %TRADER_PY%
+  echo         Run "conda env list" in an Anaconda Prompt, then either:
+  echo           1^) set TRADER_PY="C:\path\to\envs\trader\python.exe"
+  echo           2^) or run this bat from that conda environment
   goto :fail
 )
 
