@@ -98,8 +98,20 @@ if not defined PY (
   )
 )
 
+rem Fallback to the base conda python if the "trader" env has not been created.
+if not defined PY if defined CONDA_EXE (
+  if exist "%CONDA_EXE%" (
+    for %%J in ("%CONDA_EXE%") do (
+      if exist "%%~dpJ..\python.exe" (
+        set "PY=%%~dpJ..\python.exe"
+        echo [WARN] conda env "trader" not found; falling back to base conda python.
+        echo        Recommended: conda create -y -n trader python=3.11
+      )
+    )
+  )
+)
 if not defined PY (
-  echo [ERROR] conda env "trader" not found.
+  echo [ERROR] conda python not found.
   echo         Diagnostics:
   echo           CONDA_EXE    = %CONDA_EXE%
   echo           CONDA_PREFIX = %CONDA_PREFIX%
