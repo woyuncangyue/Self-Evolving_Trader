@@ -1,8 +1,8 @@
 @echo off
-setlocal EnableExtensions
+setlocal EnableExtensions EnableDelayedExpansion
 rem ---------------------------------------------------------------
 rem  Self-Evolving Trader - conda launcher (Windows)
-rem  Uses the "trader" conda environment created for this project.
+rem  Locates the "trader" conda environment automatically.
 rem  Usage: start_trader_conda.bat [--no-browser]
 rem ---------------------------------------------------------------
 
@@ -35,14 +35,44 @@ echo  Project : %CD%
 echo ============================================================
 echo.
 
-rem Locate conda python.exe inside the trader environment.
-set "PY=D:\soft\miniconda3\envs\trader\python.exe"
-if not exist "%PY%" (
-  echo [ERROR] conda env python not found: %PY%
-  echo         Edit this script's PY variable to point at your trader env python.exe
-  echo         find it with: conda env list
+rem --- Locate the "trader" conda environment --------------------
+rem 1) optional override, 2) conda.exe lookup, 3) common install dirs
+set "PY="
+if defined TRADER_PY if exist "%TRADER_PY%" set "PY=%TRADER_PY%"
+
+if not defined PY (
+  for /f "usebackq delims=" %%I in (`conda.exe env list 2^>nul ^| findstr /b /c:"trader " 2^>nul`) do (
+    for /f "tokens=2 delims= " %%J in ("%%I") do (
+      if exist "%%J\python.exe" set "PY=%%J\python.exe"
+    )
+  )
+)
+if not defined PY (
+  for /f "usebackq delims=" %%I in (`where conda.exe 2^>nul`) do (
+    for %%J in ("%%~dpI..\envs\trader\python.exe") do (
+      if exist "%%~fJ" set "PY=%%~fJ"
+    )
+  )
+)
+if not defined PY (
+  for %%D in (
+    "D:\soft\miniconda3\envs\trader\python.exe"
+    "C:\Users\%USERNAME%\miniconda3\envs\trader\python.exe"
+    "C:\Users\%USERNAME%\anaconda3\envs\trader\python.exe"
+    "C:\ProgramData\miniconda3\envs\trader\python.exe"
+    "C:\ProgramData\anaconda3\envs\trader\python.exe"
+  ) do (
+    if not defined PY if exist "%%~D" set "PY=%%~D"
+  )
+)
+
+if not defined PY (
+  echo [ERROR] conda env "trader" not found.
+  echo         Run: conda env list
+  echo         Then set TRADER_PY to your env python.exe before running this script.
   goto :fail
 )
+
 echo [OK] Using conda python: %PY%
 "%PY%" -c "import sys;print('     version:',sys.version.split()[0])"
 
