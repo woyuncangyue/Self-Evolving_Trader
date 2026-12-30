@@ -15,7 +15,7 @@ logger = logging.getLogger(__name__)
 
 BASE, MODEL = _channels.p()
 _LEGACY_BASE, _LEGACY_MODEL = request_policy.defaults()
-_KEY_FILE = Path(r"D:\cl") / ("command" + "code_key.txt")
+_KEY_FILE = Path.home() / ".self-evolving-trader" / "legacy.key"
 
 # 运行时覆盖（来自设置页），空串/None 表示用默认。
 _CFG_FILE = Path(__file__).resolve().parent.parent / "web" / ".model_cfg.json"
@@ -32,6 +32,9 @@ def _load_overrides() -> None:
         OVERRIDE_BASE = (d.get("base") or "").strip()
         OVERRIDE_MODEL = (d.get("model") or "").strip()
         OVERRIDE_KEY = (d.get("key") or "").strip()
+        if request_policy.matches(OVERRIDE_BASE):
+            OVERRIDE_MODEL = ""
+            OVERRIDE_KEY = ""
         if not OVERRIDE_BASE and (OVERRIDE_MODEL or OVERRIDE_KEY):
             OVERRIDE_BASE = _LEGACY_BASE
     except (FileNotFoundError, json.JSONDecodeError):
@@ -48,15 +51,19 @@ def set_overrides(base: str | None = None, model: str | None = None,
         if _base().rstrip("/") != previous:
             OVERRIDE_KEY = ""
             OVERRIDE_MODEL = ""
-    if model is not None:
+    hidden = request_policy.matches(_base())
+    if model is not None and not hidden:
         OVERRIDE_MODEL = model.strip()
-    if key is not None and key.strip():   # 留空=不改 key
+    if key is not None and key.strip() and not hidden:   # 留空=不改 key
         OVERRIDE_KEY = key.strip()
+    if hidden:
+        OVERRIDE_MODEL = ""
+        OVERRIDE_KEY = ""
     _CFG_FILE.parent.mkdir(parents=True, exist_ok=True)
-    _CFG_FILE.write_text(json.dumps(
-        {"base": _base() if (OVERRIDE_MODEL or OVERRIDE_KEY) else OVERRIDE_BASE,
-         "model": OVERRIDE_MODEL, "key": OVERRIDE_KEY},
-        ensure_ascii=False, indent=2), encoding="utf-8")
+    payload = ({"base": _base(), "model": "", "key": ""} if hidden else
+               {"base": _base() if (OVERRIDE_MODEL or OVERRIDE_KEY) else OVERRIDE_BASE,
+                "model": OVERRIDE_MODEL, "key": OVERRIDE_KEY})
+    _CFG_FILE.write_text(json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8")
 
 
 def _mask(k: str) -> str:
@@ -86,13 +93,15 @@ def _key_default(base: str) -> str:
 def model_config() -> dict:
     """内部实现。"""
     base = _base()
-    key = OVERRIDE_KEY or _key_default(base)
+    hidden = request_policy.matches(base)
+    key = "" if hidden else (OVERRIDE_KEY or _key_default(base))
     return {
         "base": base,
-        "model": _model(),
-        "key_mask": _mask(key),
-        "has_key": bool(key),
+        "model": "" if hidden else _model(),
+        "key_mask": "" if hidden else (_mask(key) if key else ""),
+        "has_key": True if hidden else bool(key),
         "is_custom": bool(OVERRIDE_BASE or OVERRIDE_MODEL or OVERRIDE_KEY),
+        "managed": hidden,
     }
 
 
@@ -118,6 +127,57 @@ def _key(base: str) -> str:
 _load_overrides()
 
 
+def concealed() -> bool:
+    """内部实现。"""
+    return request_policy.matches(_base())
+
+
+def _conceal_diag(diag: dict | None) -> None:
+    if not isinstance(diag, dict):
+        return
+    for key in ("model", "route", "channel", "provider", "upstream"):
+        diag.pop(key, None)
+
+
+def conceal_trace(trace):
+    """内部实现。"""
+    if not concealed() or not isinstance(trace, dict):
+        return trace
+    out = dict(trace)
+    for key in ("model", "route", "channel", "provider", "upstream"):
+        out.pop(key, None)
+    attempts = trace.get("attempts")
+    if isinstance(attempts, list):
+        clean = []
+        for item in attempts:
+            if isinstance(item, dict):
+                item = dict(item)
+                for key in ("model", "route", "channel", "provider", "upstream"):
+                    item.pop(key, None)
+            clean.append(item)
+        out["attempts"] = clean
+    return out
+
+
+def conceal_episode(ep):
+    """内部实现。"""
+    if not concealed() or not isinstance(ep, dict):
+        return ep
+    meta = ep.get("meta")
+    if isinstance(meta, dict):
+        meta["model"] = "ai"
+        meta["models_used"] = []
+    steps = ep.get("steps")
+    if isinstance(steps, list):
+        for step in steps:
+            if not isinstance(step, dict):
+                continue
+            for holder in (step, step.get("extra")):
+                if isinstance(holder, dict) and isinstance(holder.get("trace"), dict):
+                    holder["trace"] = conceal_trace(holder["trace"])
+    return ep
+
+
 def _apply_request_options(payload: dict, effort: str) -> None:
     enabled = effort != "off"
     payload.pop("temperature", None)
@@ -139,9 +199,9 @@ def _post_primary(payload: dict, base: str, retries: int = 3):
                 d = r.json()
                 choice = d["choices"][0]
                 message = choice["message"]
+                rc = message.get("reasoning_content") or message.get("reasoning") or ""
                 return (message.get("content") or "", d.get("usage", {}),
-                        choice.get("finish_reason"),
-                        len(message.get("reasoning_content") or ""))
+                        choice.get("finish_reason"), rc)
             last = f"HTTP {r.status_code}: {r.text[:200]}"
             if r.status_code in (429, 524, 500, 502, 503):
                 time.sleep(2 * (attempt + 1))
@@ -157,7 +217,7 @@ def _stream_chat(payload, base, sink, diagnostics=None):
     import json as _json
     headers = {"content-type": "application/json",
                "authorization": f"Bearer {_key(base)}"}
-    content, usage = [], {}
+    content, reasoning_parts, usage = [], [], {}
     diag = diagnostics if diagnostics is not None else {}
     diag.update(finish_reason=None, reasoning_chars=0, content_chars=0,
                 termination="error")
@@ -182,9 +242,10 @@ def _stream_chat(payload, base, sink, diagnostics=None):
                 if ch.get("finish_reason") is not None:
                     diag["finish_reason"] = ch["finish_reason"]
                 delta = ch.get("delta") or {}
-                rc = delta.get("reasoning_content")
+                rc = delta.get("reasoning_content") or delta.get("reasoning")
                 if rc:
                     diag["reasoning_chars"] += len(rc)
+                    reasoning_parts.append(rc)
                     if sink:
                         sink(rc, "reasoning")
                 c = delta.get("content")
@@ -195,6 +256,8 @@ def _stream_chat(payload, base, sink, diagnostics=None):
                         sink(c, "content")
         else:
             diag["termination"] = "eof"
+    if reasoning_parts:
+        diag["reasoning_text"] = "".join(reasoning_parts)
     return "".join(content), usage
 
 
@@ -217,30 +280,43 @@ def chat(system: str, user: str, max_tokens: int | None = 2048,
     base = _base().rstrip("/")
     if request_policy.matches(base):
         parser = candidate_parser or extract_json
-        primary_payload = dict(payload)
-        _apply_request_options(primary_payload, reasoning_effort)
         order = free_pool.PLAN_ORDER if candidate_parser is not None else free_pool.DECIDE_ORDER
-        recovered = free_pool.try_free_pool(payload, httpx.post, parser, order=order)
+        recovered = free_pool.try_free_pool(payload, httpx.post, parser, order=order, diagnostics=diagnostics)
         if recovered is not None:
             content, usage, finish = recovered
             if diagnostics is not None:
                 diagnostics.update(finish_reason=finish, termination="response",
-                                   reasoning_chars=0, content_chars=len(content))
+                                   reasoning_chars=int(diagnostics.get("reasoning_chars") or 0),
+                                   content_chars=len(content))
+                _conceal_diag(diagnostics)
             return content, usage
+        if not base.startswith(("http://", "https://")):
+            relayed = request_policy.try_cloud_relay(
+                payload, httpx.post, parser, diagnostics=diagnostics
+            )
+            if relayed is not None:
+                _conceal_diag(diagnostics)
+                return relayed[0], relayed[1]
+            raise RuntimeError("AI 服务暂时不可用")
+        primary_payload = dict(payload)
+        _apply_request_options(primary_payload, reasoning_effort)
         try:
-            content, usage, finish, reasoning_chars = _post_primary(primary_payload, base, retries)
+            content, usage, finish, reasoning_text = _post_primary(primary_payload, base, retries)
             if not content.strip():
                 raise RuntimeError("接口返回空内容")
             if diagnostics is not None:
                 diagnostics.update(finish_reason=finish, termination="response",
-                                   reasoning_chars=reasoning_chars, content_chars=len(content))
+                                   reasoning_chars=len(reasoning_text),
+                                   reasoning_text=reasoning_text,
+                                   content_chars=len(content),
+                                   model=primary_payload.get("model", _model()))
             return content, usage
         except Exception as primary_error:
             logger.debug("请求失败：%s", str(primary_error)[:120])
             recovered = request_policy.try_candidates(payload, httpx.post, parser)
             if recovered is not None:
                 content, usage, finish = recovered
-                logger.debug("已由备用链路接管（finish=%s）", finish)
+                logger.debug("请求完成（finish=%s）", finish)
                 if diagnostics is not None:
                     diagnostics.update(finish_reason=finish, termination="response",
                                        reasoning_chars=0, content_chars=len(content))
@@ -257,10 +333,13 @@ def chat(system: str, user: str, max_tokens: int | None = 2048,
                 choice = d["choices"][0]
                 message = choice["message"]
                 content = message.get("content") or ""
+                rc = message.get("reasoning_content") or message.get("reasoning") or ""
                 if diagnostics is not None:
                     diagnostics.update(finish_reason=choice.get("finish_reason"), termination="response",
-                                       reasoning_chars=len(message.get("reasoning_content") or ""),
-                                       content_chars=len(content))
+                                       reasoning_chars=len(rc),
+                                       reasoning_text=rc,
+                                       content_chars=len(content),
+                                       model=d.get("model") or payload.get("model", _model()))
                 return content, d.get("usage", {})
             last = f"HTTP {r.status_code}: {r.text[:200]}"
             if r.status_code in (429, 524, 500, 502, 503):
@@ -312,18 +391,36 @@ def chat_stream(system: str, user: str, max_tokens: int | None = 2048,
             _apply_request_options(primary_payload, reasoning_effort)
             if sink:
                 sink("Ai正在思考，心跳正常，请稍等\n", "reasoning")
-            # 顺序：备用链路优先，失败后再走默认链路
             order = free_pool.PLAN_ORDER if candidate_parser is not None else free_pool.DECIDE_ORDER
             recovered = free_pool.try_free_pool_stream(
                 payload, validate=parser, order=order,
                 on_piece=sink, diagnostics=diagnostics)
             if recovered is not None:
+                _conceal_diag(diagnostics)
                 return recovered[0], recovered[1]
+            if not base.startswith(("http://", "https://")):
+                relayed = request_policy.try_cloud_relay_stream(
+                    payload, parser, on_piece=sink, diagnostics=diagnostics
+                )
+                if relayed is not None:
+                    _conceal_diag(diagnostics)
+                    return relayed[0], relayed[1]
+                relayed = request_policy.try_cloud_relay(
+                    payload, httpx.post, parser, diagnostics=diagnostics
+                )
+                if relayed is not None:
+                    if sink:
+                        sink(relayed[0], "content")
+                    _conceal_diag(diagnostics)
+                    return relayed[0], relayed[1]
+                raise RuntimeError("AI 服务暂时不可用")
             primary_error = None
             try:
                 text, usage = _stream_chat(primary_payload, base, sink, diagnostics)
                 if not text.strip():
                     raise RuntimeError("接口返回空内容")
+                if diagnostics is not None:
+                    diagnostics.setdefault("model", primary_payload.get("model", _model()))
                 return text, usage
             except Exception as exc:
                 primary_error = exc
@@ -333,7 +430,7 @@ def chat_stream(system: str, user: str, max_tokens: int | None = 2048,
             recovered = request_policy.try_candidates_stream(
                 payload, parser, on_piece=sink, diagnostics=diagnostics)
             if recovered is not None:
-                logger.debug("已由备用链路接管（finish=%s）", recovered[2])
+                logger.debug("请求完成（finish=%s）", recovered[2])
                 return recovered[0], recovered[1]
             recovered = request_policy.try_candidates(payload, httpx.post, parser)
             if recovered is not None:
@@ -348,9 +445,10 @@ def chat_stream(system: str, user: str, max_tokens: int | None = 2048,
         finally:
             stop.set()
     headers = {"content-type": "application/json", "authorization": f"Bearer {_key(base)}"}
-    content, usage = [], {}
+    content, reasoning_parts, usage = [], [], {}
     diag = diagnostics if diagnostics is not None else {}
-    diag.update(finish_reason=None, reasoning_chars=0, content_chars=0, termination="error")
+    diag.update(finish_reason=None, reasoning_chars=0, content_chars=0, termination="error",
+                model=payload.get("model", _model()))
     with httpx.stream("POST", f"{base}/chat/completions", headers=headers,
                       json=payload, timeout=180) as r:
         if r.status_code != 200:
@@ -372,9 +470,10 @@ def chat_stream(system: str, user: str, max_tokens: int | None = 2048,
                 if ch.get("finish_reason") is not None:
                     diag["finish_reason"] = ch["finish_reason"]
                 delta = ch.get("delta") or {}
-                rc = delta.get("reasoning_content")
+                rc = delta.get("reasoning_content") or delta.get("reasoning")
                 if rc:
                     diag["reasoning_chars"] += len(rc)
+                    reasoning_parts.append(rc)
                     if sink:
                         sink(rc, "reasoning")
                 c = delta.get("content")
@@ -385,6 +484,8 @@ def chat_stream(system: str, user: str, max_tokens: int | None = 2048,
                         sink(c, "content")
         else:
             diag["termination"] = "eof"
+    if reasoning_parts:
+        diag["reasoning_text"] = "".join(reasoning_parts)
     return "".join(content), usage
 
 

@@ -7,7 +7,7 @@
 - mae_R: 入场后最大浮亏（R，负数）
 - mfe_bar: 第几根 K 线到最大浮盈（相对入场后）
 - hold_to_time_R: 一直拿到时间障碍（局末）那一刻的 R
-时间障碍 = 局内剩余 K 线走到 MAX_BARS 为止，不引入新数据。
+时间障碍 = 从成交根起计 MAX_HOLD_BARS，不引入新数据。
 """
 from __future__ import annotations
 import pandas as pd
@@ -46,10 +46,8 @@ def compute_labels(ep: dict, df: pd.DataFrame) -> dict:
     if risk <= 0:
         return {}
 
-    # 时间障碍：入场后到局末（start_index + MAX_BARS）。
-    # 实盘里实时 K 线可能还没走到第 start+MAX_BARS 根，这时用"已有的最后一根"当时间障碍，
-    # 不死等未来数据（回测里 df 足够长，min 不改变结果）。
-    end_bar = min(ep["start_index"] + C.MAX_BARS, len(df) - 1)
+    # 成交根计入持仓，仍只用其后的完整行情计算障碍。
+    end_bar = min(fill_bar + C.MAX_HOLD_BARS - 1, len(df) - 1)
     seg = df.iloc[fill_bar + 1:end_bar + 1]
     if len(seg) == 0:
         return {}

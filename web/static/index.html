@@ -142,6 +142,9 @@
           <div class="panel-head">
             <div class="ph-title"><span class="ph-tag ph-tag-2" id="highTag">H1</span><span id="h1Title">成交量</span></div>
             <div class="ph-actions">
+              <a class="icon-btn" href="/static/entry/index.html" target="_blank" rel="noopener" title="查看入场经验与影子订单复盘" style="text-decoration:none;white-space:nowrap">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 17V4h13M8 9h13v12H8zM11 17l3-3 2 2 2-3"/></svg>入场经验
+              </a>
               <button class="icon-btn icon-only" id="h1Btn" title="折叠 / 展开 H1">
                 <svg viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg>
               </button>
@@ -185,7 +188,7 @@
                 <span class="st-sub" id="streamSub">等待下一根</span>
               </div>
               <div class="stream-pane" id="streamPane">
-                <div class="stream-empty" id="streamEmpty">每根 K 线收盘时，AI 的思考和分析会在这里逐字出现。</div>
+                <div class="stream-empty" id="streamEmpty">触发分析后，AI 的思考和分析会在这里逐字出现。</div>
               </div>
             </section>
           </div>
@@ -236,7 +239,7 @@
   <dialog class="assist-dialog" id="feedUnavailableDialog" aria-labelledby="feedUnavailableTitle" aria-describedby="feedUnavailableDesc">
     <h2 id="feedUnavailableTitle">无法连接行情服务</h2>
     <p id="feedUnavailableDesc" style="white-space:pre-line"></p>
-    <p class="assist-dialog-note">切换数据源会结束当前模拟局。云服务器的可用性取决于部署地区和网络。</p>
+    <p class="assist-dialog-note">切换数据源会结束当前模拟局。云服务器的可用性取决于部署地区和网络（请勿选中国香港、美国；美国节点会获取不到合约数据，推荐韩国、日本、德国法兰克福等可用海外节点）。</p>
     <div class="assist-dialog-actions">
       <button type="button" class="icon-btn assist-primary" id="fallbackToSpot" autofocus>切换回币安现货数据源</button>
       <a class="icon-btn assist-register" id="feedCloudGuide" href="/static/cloud-guide/index.html" target="_blank" rel="noopener noreferrer">使用云服务器</a>
@@ -244,16 +247,25 @@
   </dialog>
   <dialog class="assist-dialog" id="tokenGuideDialog" aria-labelledby="tokenGuideTitle">
     <h2 id="tokenGuideTitle">获取无限分析 Token 方法</h2>
-    <p>可联系作者本人，QQ：<strong>564020069</strong>，也就是群管理员“远程部署-咨询请付费”</p>
+    <p>可联系作者本人，QQ：<strong>1335504623</strong>，也就是群管理员“远程部署-咨询请付费”</p>
     <p>付费<strong>49元</strong>后即可获得该项目的无限Token白嫖方法</p>
     <p>可以无限使用可用模型进行无限次数分析</p>
     <form method="dialog" class="assist-dialog-actions">
       <button type="submit" class="icon-btn assist-primary" autofocus>知道了</button>
     </form>
   </dialog>
+  <dialog class="assist-dialog" id="telemetryConsentDialog" aria-labelledby="telemetryConsentTitle" aria-describedby="telemetryConsentDesc">
+    <h2 id="telemetryConsentTitle">是否愿意协助作者优化交易系统？</h2>
+    <p id="telemetryConsentDesc">你是否愿意上传 AI 的分析决策数据（含对应行情 K 线、经验卡匹配与成交结果）来帮助作者持续优化这套交易系统？</p>
+    <p class="assist-dialog-note">默认关闭。开启后会通过 HTTPS 向作者发送完整提示词、决策过程、经验卡文本、订单流、整局交易与盈亏记录。服务器可见来源 IP 和随机客户端标识。请勿在提示词中填写隐私。可随时在设置中关闭。</p>
+    <div class="assist-dialog-actions">
+      <button type="button" class="icon-btn" id="declineTelemetry">不愿意</button>
+      <button type="button" class="icon-btn assist-primary" id="acceptTelemetry" autofocus>愿意</button>
+    </div>
+  </dialog>
   <div class="toast" id="toast"></div>
 
-  <script src="/static/bg.js?v=1"></script>
-  <script src="/static/app.js?v=62"></script>
+  <script src="/static/bg.js?v=2"></script>
+  <script src="/static/app.js?v=71"></script>
 </body>
 </html>

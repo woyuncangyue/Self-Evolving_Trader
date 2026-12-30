@@ -8,6 +8,7 @@ from dataclasses import asdict
 import pandas as pd
 
 from sim.engine import Episode, EpisodeState, ExecutionCosts, Order, Position, ZonePlan
+from sim import llm as LLM
 
 
 FIELDS = ('episode_id', 'done', 'skip_events', 'skip_count', 'skip_left', 'active',
@@ -26,20 +27,38 @@ def write(path, data):
     os.replace(tmp, path)
 
 
+_AI_MEMORY_FIELDS = (
+    'plan_cycle', 'plan_upper', 'plan_lower', 'plan_reason',
+    'cycle_streak', 'prev_was_range', 'prev_action', 'prev_reason',
+    'last_model', 'models_used',
+)
+
+
 def snapshot(engine):
     r = engine.runner
     end = engine.queue[0] if engine.queue else len(engine.m15)
     # 只保存已消费的主图，未处理的收盘线重启后从行情源重新取。
     frame = engine.m15.iloc[:end]
     indices = {id(step): n for n, step in enumerate(r.ep.steps)} if r.ep else {}
+    ai_data = {k: getattr(engine.ai, k) for k in ('around_time', 'last_cycle', 'usage')}
+    for k in _AI_MEMORY_FIELDS:
+        if hasattr(engine.ai, k):
+            ai_data[k] = getattr(engine.ai, k)
+    ep_data = asdict(r.ep) if r.ep else None
+    if LLM.concealed():
+        ai_data["last_model"] = ""
+        ai_data["models_used"] = []
+        ep_data = LLM.conceal_episode(ep_data)
     return dict(version=1, market=[engine.source, engine.symbol, engine.interval],
                 frame=frame.to_dict('list'), cursor=int(frame.time.iloc[-1]),
                 order_window=engine._order_window,
                 intrabar_fill=getattr(engine, '_intrabar_fill', None),
+                reviewed_zones=sorted(r.reviewed_zones),
                 last_action=engine._last_action_time,
-                ai={k: getattr(engine.ai, k) for k in ('around_time', 'last_cycle', 'usage')},
+                ai=ai_data,
+                held_bars=r.held_bars,
                 runner={k: getattr(r, k) for k in FIELDS}, costs=asdict(r.costs),
-                plan=asdict(r.plan), state=asdict(r.state), ep=asdict(r.ep) if r.ep else None,
+                plan=asdict(r.plan), state=asdict(r.state), ep=ep_data,
                 reviews=[[offset, indices[id(step)], asdict(before), asdict(after)]
                          for offset, step, before, after in r._reviews])
 
@@ -52,6 +71,13 @@ def _state(d):
 def restore(engine, path, fresh):
     with gzip.open(path, 'rt', encoding='utf-8') as f:
         data = json.load(f)
+    if LLM.concealed():
+        ai_data = data.get("ai")
+        if isinstance(ai_data, dict):
+            ai_data["last_model"] = ""
+            ai_data["models_used"] = []
+        if data.get("ep"):
+            data["ep"] = LLM.conceal_episode(data["ep"])
     if data['version'] != 1 or data['market'] != [engine.source, engine.symbol, engine.interval]:
         raise ValueError('存档与当前数据源、品种或周期不匹配，已保留原存档')
     old = pd.DataFrame(data['frame'])
@@ -79,15 +105,29 @@ def restore(engine, path, fresh):
     r = engine.runner
     for k in FIELDS:
         setattr(r, k, data['runner'][k])
+    r.reviewed_zones = set(data.get('reviewed_zones', ()))  # 兼容旧存档
     r.state, r.plan = _state(data['state']), ZonePlan(**data['plan'])
     r.costs = ExecutionCosts(**data['costs'])
     r.ep = Episode(**data['ep']) if data['ep'] else None
+    # 老存档的 step 包含等单时间，按实际收盘序列重建，不把盘中成交算成已收盘。
+    if 'held_bars' in data:
+        r.held_bars = int(data['held_bars'])
+    elif r.state.position and r.ep:
+        fill = next((s for s in reversed(r.ep.steps)
+                     if (s.get('decision') or {}).get('action') == 'filled'), None)
+        if fill is None and not r.done:
+            raise ValueError('旧存档持仓缺少成交记录，无法安全恢复计时，已保留原存档')
+        if fill:
+            r.held_bars = int((old.time >= fill['t']).sum())
     if r.ep and r.ep.episode_id != r.episode_id:
         raise ValueError('模拟局编号不一致')
     r._reviews = [(offset, r.ep.steps[n], _state(before), _state(after))
                   for offset, n, before, after in data['reviews']]
     for k in ('around_time', 'last_cycle', 'usage'):
         setattr(engine.ai, k, data['ai'][k])
+    for k in _AI_MEMORY_FIELDS:
+        if k in data['ai']:
+            setattr(engine.ai, k, data['ai'][k])
     if r.ep:
         engine.ai.last_trace = next((s['extra']['trace'] for s in reversed(r.ep.steps)
                                      if (s.get('extra') or {}).get('trace')), None)

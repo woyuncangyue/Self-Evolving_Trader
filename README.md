@@ -1,6 +1,12 @@
 # Self-Evolving_Trader
 
-**交流 QQ 群：1140687815**
+**交流 QQ 群：1141362087**
+
+### 导入经验卡
+
+传统卡放在 `knowledge/cards/<品种>/`，入场卡放在 `knowledge/entry_cards/<品种>/`。例如将 BTCUSDT 的传统卡复制到 `knowledge/cards/BTCUSDT/`。每个 UTF-8 `.json` 文件只放一张同格式的完整卡，文件名可自定，不要覆盖已有文件。目录名须与卡内 `symbol` 一致，行情形态由 `cycle` 决定。相同形态按 `card_id`（入场卡用 `id`）去重。只导入可信来源的卡。
+
+首次启动新版前请退出旧版，避免同时写卡。新版逐个转换旧周期文件，核对后保留原件为 `.jsonl.bak`，不再参与召回。以后复制新卡后刷新卡库页面即可查看，决策在下次读取时更新。种子、归档、复盘日志仍沿用原格式。
 
 ---
 
@@ -88,15 +94,19 @@
 
 ---
 
+## 多品种、多周期监控
+
+默认启用。点击「同时监控 → 批量添加」，填写品种并勾选周期，最多同时运行 12 路。首次启动沿用原市场，之后恢复已保存的列表，不自动添加额外品种。各路独立模拟和调用模型，切换查看不会暂停其他市场。
+
 ## 一局的流程（回测、实盘一致）
 
-1. **开局 plan**：AI 看最近 200 根（`WARMUP_BARS`）+ 已收盘的大周期，给出：市场周期（五类之一）、上方阻力、下方支撑、可选 `skip`（铁丝网，跳过 5-50 根再重判，一局最多 5 次，超了作废）。
+1. **开局 plan**：AI 看最近 200 根（`WARMUP_BARS`）+ 已收盘的大周期，给出：市场周期（五类之一）、上方阻力、下方支撑、可选 `skip`（铁丝网，跳过 1-5 根再重判，最多跳过 5 根，一局最多 5 次，超了作废）。
 2. 程序用上下价 ± `ATR_MULT`（默认 0.75）× ATR 画出两条区间带。
-3. 价格碰到区间带后，**每根新 K 线收盘** AI 选一个动作：hold / place_stop / place_limit / cancel / modify / close。每根收盘只调用一次（加重试）。
-4. 一局最多走 `MAX_BARS`=80 根。价格离区间超过 2 ATR 且无单无仓 → 让 AI 换区间（最多 3 次）。
+3. 碰到区间带后，空仓和入场挂单未成交时仍逐根决策。**成交当根不再调用 AI；之后只在主图收盘线新触及支撑带或阻力带时分析**（含影线）。连续触及同一带只分析一次；整根离开后再触及，或新触及另一带，才重新分析。同根触及两带也只触发一次决策。止损、分批止盈、反向平仓单和超时仍由程序照常执行。
+4. 激活后最多等待 `MAX_BARS`=80 根，挂单仍有各周期自己的有效期。最后一根先撮合，不新挂，未成交则撤单换局。成交后独立计 `MAX_HOLD_BARS`=80 根，成交根收盘计第 1 根，半仓及重启不重置；末根先判止盈止损，再按收盘价超时平仓。价格离区间超过 2 ATR 且无单无仓 → 让 AI 换区间（最多 3 次）。
 5. 结局：止盈 / 止损 / 超时平仓 / 未成交 / 多次换区间未成交 / 多次跳过无机会。记录 R 值。
 
-周期由 M15 判，大周期（H1）只定方向。
+回测默认 M15 配 H1；实时监控按各路主图周期自动配对大周期。
 
 ## 市场周期（五类）
 
@@ -105,30 +115,29 @@
 ## 规则（已定）
 
 - **下单死规则**：买单 tp1>entry 且 sl<entry，卖单反之；必须给 entry/sl/tp1/tp2。
-- **TP1 盈亏比锁 1.0-1.5**：只在越界时由程序移**止损**，不改 tp1。
-- **半仓出场**：到 tp1 平一半；剩半仓**保持原止损扛到 tp2，不移保本**（回测 96 局最优出场法）。
-- **止损止盈按 K 线结构放，AI 判断**，程序只兜底。提示词明确不要剥头皮。
+- **ATR 结构止损与 TP1 盈亏比**：止损按 K 线结构与当前周期 ATR 上下限校验（`MIN_SL_ATR` 2.5~3.0 ATR），TP1 盈亏比不低于 1.0（默认 1.5R），只外推目标不硬拉窄结构止损。
+- **半仓止盈 + 保本**：到 TP1 自动平半仓；剩半仓止损自动移至入场价保本（`TP1_BREAKEVEN = True`）持有至 TP2；默认关闭持仓期 AI 改单与反向平仓单（`SKIP_IN_POSITION_AI = True`）。
+- **止损止盈按 K 线结构放，AI 判断**，程序只做硬拦截与兜底。提示词明确不要剥头皮。
 - **TP1 最小点距** `MIN_TP1_ATR` 默认 3：程序先算好点数（3×当前 ATR）写进提示词，不够打回重挑，最多 2 次，仍不够保持 AI 决策。
-- **区间宽度** ≥ `MIN_TP1_ATR`×ATR：不够打回重画最多 2 次，仍太窄 → 当铁丝网跳过（skip=5）。
+- **区间宽度** ≥ `MIN_TP1_ATR`×ATR：不够打回重画最多 2 次，仍太窄 → 当铁丝网跳过（最多 5 根）。
 - 同根 K 线同时碰止损止盈，用 tick 判谁先到（`USE_TICK_FOR_SAME_BAR`）。
 
 ## 经验卡
 
-- 按周期分文件 `knowledge/cards/{五周期}.jsonl`；每张卡存 100 根 M15 + 80 根 H1（带 EMA20）。
-- 发给 AI 时截尾：M15 60 根 + H1 50 根（`CARD_SHOW_M15/H1`）；决策时实时行情仍是 100/80。
-- 每次决策发盈利卡最多 30 + 亏损卡最多 30（`CARDS_PER_SIDE`），排除与当前局前后各 3 天重叠的卡。
+- 按周期分文件 `knowledge/cards/{五周期}.jsonl`；每张卡存 100 根当前周期 + 80 根大周期（带 EMA20）。
+- 三层隔离与精选发卡：时间周期硬隔离（如 5m 卡不混发给 15m/1h）、趋势与震荡不混发，结合 PA 结构相似度与 30 天时效衰减排序；每次决策精选盈利卡最多 6 + 亏损卡最多 6（`CARDS_PER_SIDE = 6`），并在同一周期内按时间周期自适应粘滞复用以提升 KV-Cache 命中率。
 - 某周期某侧攒到 45 张（`COMPRESS_TRIGGER`）→ 压缩一次，AI 选 30 张留下，被压掉的归档到 `knowledge/cards/compressed_out/`（不删），日志 `_compress_log.jsonl`。
 - 卡按周期分文件存。某周期某侧攒够阈值会触发压缩。具体张数等统计不随仓库公开。
-- 实盘生成的经验卡写入卡库 `knowledge/cards/`，AI 发卡时一起发；实盘新卡带 `symbol` 字段。
+- 实盘生成的经验卡写入卡库 `knowledge/cards/`，AI 发卡时一起发；实盘新卡带 `symbol` 与 `interval` 字段。
 - 三重障碍标签（`sim/labels.py`）：每局自动打 `tb_label / mfe_R / mae_R / mfe_bar / hold_to_time_R`，留作训练模型的客观标签。
 
 ## 提示词结构（顺序重要）
 
-**最新行情放在最底部（AI 注意力最高处），不要动。**
+**静态前缀置顶 + 慢变到快变排序（最大化 KV-Cache 命中），动态行情与 3 根最新 K 线速览放最底部（高注意力区）。**
 
-- decide 的 user：硬性要求（TP1 最小点距）→ 经验卡 → 大周期 H1（只给已收盘，防未来函数）→ 持仓/挂单状态 → 辅助数据（开关开才有）→ **当前周期 K 线（最后）**。
-- plan 的 user：硬性要求（区间最小点距）→ H1 → 辅助数据 → 当前周期 K 线。
-- system = 人设/规则 + 全部 seed 资料（`knowledge/seed/` 8 份，只读手写）。
+- system：静态全部 seed 资料（`knowledge/seed/`，置顶且全周期共享前缀）+ 任务人设规则。
+- decide 的 user：粘滞经验卡 → 追加式大周期 H1 → 追加式当前周期 K 线 → 硬性要求 / 持仓状态 / 连续工作记忆 / 客观结构事实 / 辅助数据 / 3 根最新 K 线速览。
+- plan 的 user：大周期 H1 → 当前周期 K 线 → 硬性要求 → 客观结构事实 → 辅助数据。
 - 重试纠正文字追加在 user 末尾；同根 K 线的多次重试在面板里并成一段，用"── 第 N 次 ──"分隔。
 
 ## 目录
@@ -152,15 +161,17 @@ web/            实战看盘
   static/         index.html、app.js、style.css、bg.js、vendor/lightweight-charts 4.2.3
 viz/            回测回放器（serve.py + replay.html）
 knowledge/      seed/ cards/ cards_live/
-episodes/       回测局 97 个；episodes_live/ 实盘局（目前 0 个，端到端路径尚未验证）
+episodes/       回测局落盘目录（分发副本为空）
 ```
 
 ## 数据（本机）
 
-- K 线：`D:\MT5_K线数据\XAUUSD_M15.parquet`、`..._H1.parquet`（到 2026-09；`time` 秒级 Unix）
-- tick：`D:\MT5_tick数据\tickmonths\XAUUSD_YYYYMM.parquet`（`ms` 毫秒级；`bid_p`/`ask_p` 为价格×100）
+- 回测行情默认从项目 `data/` 目录读取（`sim/config.py` 可修改）；分发包不附带历史行情数据。
+- tick 目录默认使用项目内 `data/tickmonths/`（文件名规则见 `sim/data.py`）。
 
-默认使用内置默认接口。API Key 可在设置页填写，或通过环境变量提供；切换 API URL 时请填写对应接口的 Key。**不要提交密钥。**
+默认 API URL 为 DeepSeek 官方接口（https://api.deepseek.com）；API Key 可在设置页填写，或通过环境变量提供；切换 API URL 时请填写对应接口的 Key。分发包不包含经验卡、历史行情或历史回合数据。**不要提交密钥。**
+
+> 部署说明：`knowledge/cards/` 中的种子经验卡是可选冷启动材料。程序不读取、也不依赖任何外部经验卡压缩包；缺少历史素材包不是部署失败，不需要向用户索要或因此阻止启动。
 
 ## 实战看盘
 
@@ -168,14 +179,31 @@ episodes/       回测局 97 个；episodes_live/ 实盘局（目前 0 个，端
 - 页面：顶栏品种+周期+价格+AI 状态+收盘倒计时；M15 主图 + H1 小图 + 右栏（决策/持仓/时间线/设置）。切换品种/周期只在设置页做。不显示战绩、今日 R、MT5 灯。
 - 两个 AI 辅助开关（独立）：**订单流/期权辅助**（持仓量变化、主动买卖量、多空占比、期权墙、Max Pain、Put/Call、IV；期权接口用 `underlyingAsset=XAU`）；**热力图/成交量辅助**（挂单墙、现价±1ATR 挂单量比、成交量分布 POC/价值区）。原则：只给数字和中性描述、不下结论，取不到的部分自动跳过。
 - 图上两层（可单独关）：挂单热力图（每 10 秒快照，青=买、红=卖）；成交量分布（近 72 小时 1 分钟 K 线估算，POC 金线）。
+- 行情获取异常（各数据源）时，页面弹出云服务器提示；币安订单流超时仍按原逻辑提示。提示仅在异常状态变化时弹出，恢复后自动关闭。
 - 存盘（重启不丢，均在 .gitignore）：设置值 `web/.live_settings.json`；热力图分钟桶 `web/.heat_cache.jsonl`（保留 48 小时）；模型自定义 `web/.model_cfg.json`。
 
 接口：`/api/state`（1s 轮询）、`/api/bars`、`/api/heat?since=`、`/api/trace`（最近一次发给 AI 的全文）、`/api/stream`（SSE）、`/api/config`（GET/POST）、`/api/toggle`、`/api/switch`、`/replay/`。
 
+### Web 动效开关（无界面）
+
+默认开启（`sim/config.py` 的 `WEB_EFFECTS=True`）。通过已有配置接口切换：
+
+```powershell
+# 读取当前值
+Invoke-RestMethod 'http://127.0.0.1:8777/api/config'
+# 关闭动效，节省前端性能
+Invoke-RestMethod -Method Post -Uri 'http://127.0.0.1:8777/api/config' -ContentType 'application/json' -Body '{"web_effects": false}'
+# 重新开启
+Invoke-RestMethod -Method Post -Uri 'http://127.0.0.1:8777/api/config' -ContentType 'application/json' -Body '{"web_effects": true}'
+```
+
+`web_effects` 会随设置持久化（单路 `.live_settings.json`、多路 `.multi_settings.json` 的共享字段），页面轮询 `/api/state` 自动应用，不需刷新。关闭时停止背景粒子/公式动画、极光/扫描、CSS 动画与过渡以及 AI 打字机效果；不影响行情、AI 决策、交易计算和数据图表。不提供界面开关。
+
+
 ## 运行
 
 ```powershell
-cd D:\cl\Self-Evolving_Trader
+cd Self-Evolving_Trader
 
 # 实战看盘（长期运行建议自己在终端起）
 python -m web.server          # http://127.0.0.1:8777/

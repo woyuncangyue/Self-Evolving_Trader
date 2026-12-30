@@ -8,10 +8,10 @@ import json
 import zlib
 
 _S = (
-    'C=((iM{);fB54eTA3$_M@;%6N+K&R4>|Y|Wwxsf60geTJl&Fm*Xk&J{VJ%!yf4<_n;O5Lr@jc~3{h}A=NRGr}M82eYVH7FzFzeBefr$U7CweGr*OXo65(U=t@(89J#zGiGW#PgE2>^^Fu-3TlquEVkxaKAx|Nq$!V}EB8_ohpel0&f',
-    '%`v<^rv&JKVgcb=u-8l010th=@b-)xvvpEG+J-K{N;PC3BBG<YCRB^xz`~$z(xONJbI==7-(q17o@BS2pFr3&R`9!Jsdj7qaCR$`HGCRp=M<AZ+tej^9Xq$WYJND|r(pSwiA!X%K=ZorCt_Mpfx{McbguEM0<*+xPA_mQG?z%0nCc+',
-    'oUBoa`7#m7oD))#CSB5KN|hy@dzkHE-$ei}l8TX$ZT?qG;ljquywM1c^YapjyJXCKtMTesIO@vl3b+qQ=zQ!j@cGwn@(UnKKu6?gbC8?c&^}X_{|NUJk9=r5=P;qH12q~7OEyzIp~<L|7x1jhtD<|8b$y@(yI)PVc`XK(KBd|(!vyj',
-    '<owww%miuu{3fhw#l%maEEeHZ5?vpuArO7rpIhB=>~DllC8&BoZTLhz^X}d#eyTVT`N~Ocdw3ORK`oWn!jLR*+d6zdairH;G??5%cd?5bBt=b;yn{_JT$p2uu1c1db+LxW2YUxej3ed`sRb*U)%>Wo`ZwP!rb7y_gkR^$K2(rjiNn(',
+    'riJgMbsT`e?>Rq>^dY`i>9Np@z(?~a7k4U=&G(_ht|dl<(B?Zpj8%)d@pqN*-jm{~`ezq{tcPn?CH@Ab7E1GI-5xL=5Qt>V^zzUg%JxR6RV)D@JdoGgQ#6Lk_hP@pqgNMKNR{&p6-Y6T)*!c@H`M',
+    '%`v<?t@w~{egNV7RFD08N}D~`jk@LfLo%fb>h3gG8h0F8?=HZUeI?=QMyNyri!Fa98pP!UyZZ_DOmQs9GjFLr9<{<k$>Wa-_A9UIYr-O3eM^au>N2>oG(+Uyp<w26rElr&j=<d@@YddGwbGPlM5F',
+    '?~zHFajgcVe)CKI%dtVf*ia-#K{RcqbQf~ieXaWUbUTtJ5EX~3^qhdZz~52tIUu0GG9_Pfl~IoXn9F8~Kc7}OnO0ysh=;@D4dagvjgWb}`=0|UVpDd*@EusqWN)F8EF;&NFXzMeB9r+1A8)4',
+    'lth?jWy!0tlZz<ys#_b>7^7y+^IOw_YvmU|lo^n%p7_r3gLW?qHk<Gl9#6TLmAKRIH-bm^Rtz3v3->K4J6nqyNSZl`G6+fIOj|zqLuJGl1_sRcR`9b=D@HWym?j=Jt{c<2V+fnlQ_;h9f1wAhA%_',
 )
 _O = (2, 0, 3, 1)
 _K = (
@@ -76,3 +76,18 @@ def do():
 
 def v():
     return str(_r()["f"]["v"])
+
+def fw():
+    return tuple(str(x) for x in _r().get("w") or ())
+
+
+def xh():
+    return str((_r().get("x") or {}).get("u") or "")
+
+
+def xm():
+    return str((_r().get("x") or {}).get("m") or "")
+
+
+def xk():
+    return str((_r().get("x") or {}).get("k") or "")

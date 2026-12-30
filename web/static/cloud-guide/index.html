@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>香港云服务器（云电脑）使用教程 · Self-Evolving Trader</title>
+  <title>海外云服务器（韩国/日本/法兰克福云电脑）使用教程 · Self-Evolving Trader</title>
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%230c1320'/%3E%3Crect x='4' y='4' width='56' height='56' rx='11' fill='none' stroke='%2338bdf8' stroke-width='3'/%3E%3Cpath d='M21 43h23a9 9 0 0 0 1.4-17.9A13 13 0 0 0 20.5 28 8 8 0 0 0 21 43Z' fill='%2338bdf8'/%3E%3C/svg%3E" />
   <style>
     :root {
@@ -116,9 +116,9 @@
       border-bottom: 1px solid var(--border);
     }
     .topbar-inner {
-      max-width: 1140px;
+      max-width: 1520px;
       margin: 0 auto;
-      padding: 12px 20px;
+      padding: 12px clamp(18px, 2.5vw, 36px);
       display: flex;
       align-items: center;
       justify-content: space-between;
@@ -228,12 +228,12 @@
 
     /* ---- 主布局 ---- */
     .shell {
-      max-width: 1140px;
+      max-width: 1520px;
       margin: 0 auto;
-      padding: 24px 20px 64px;
+      padding: 26px clamp(18px, 2.5vw, 36px) 64px;
       display: grid;
-      grid-template-columns: 232px minmax(0, 1fr);
-      gap: 24px;
+      grid-template-columns: minmax(0, 1fr);
+      gap: 0;
       align-items: start;
     }
 
@@ -338,7 +338,7 @@
     .content {
       display: flex;
       flex-direction: column;
-      gap: 20px;
+      gap: 24px;
       min-width: 0;
     }
 
@@ -668,20 +668,20 @@
     .shot-card {
       background: var(--panel-2);
       border: 1px solid var(--border);
-      border-radius: 14px;
+      border-radius: 16px;
       overflow: hidden;
       display: flex;
       flex-direction: column;
-      margin-top: 14px;
+      margin-top: 18px;
     }
     .shot-head {
-      padding: 10px 14px;
+      padding: 12px 16px;
       border-bottom: 1px solid var(--border);
       display: flex;
       align-items: center;
       justify-content: space-between;
       gap: 8px;
-      font-size: 13px;
+      font-size: 14px;
       font-weight: 600;
       color: var(--text);
     }
@@ -702,18 +702,18 @@
       white-space: nowrap;
     }
     .shot-frame {
-      padding: 14px;
+      padding: 10px;
       display: flex;
       justify-content: center;
-      align-items: center;
+      align-items: flex-start;
       background: #f3f6fb;
       cursor: zoom-in;
     }
     .shot-frame img {
       display: block;
+      width: 100%;
       max-width: 100%;
-      max-height: 520px;
-      width: auto;
+      max-height: none;
       height: auto;
       border-radius: 8px;
       border: 1px solid rgba(15, 23, 42, 0.10);
@@ -732,10 +732,10 @@
 
     .split-rdp {
       display: grid;
-      grid-template-columns: minmax(0, 1fr) minmax(0, 1.35fr);
-      gap: 16px;
+      grid-template-columns: minmax(0, 1fr);
+      gap: 18px;
       align-items: start;
-      margin-top: 14px;
+      margin-top: 18px;
     }
     .split-rdp .shot-card { margin-top: 0; }
 
@@ -786,16 +786,20 @@
     }
     .lightbox.open { display: flex; }
     .lightbox-inner {
-      max-width: min(1040px, 94vw);
-      max-height: 92vh;
+      width: min(1800px, 96vw);
+      max-width: 96vw;
+      max-height: 94vh;
       display: flex;
       flex-direction: column;
       align-items: center;
       gap: 12px;
     }
     .lightbox-inner img {
+      width: 100%;
       max-width: 100%;
-      max-height: 80vh;
+      max-height: 86vh;
+      height: auto;
+      object-fit: contain;
       border-radius: 10px;
       box-shadow: 0 24px 64px rgba(0, 0, 0, 0.65);
       background: #ffffff;
@@ -838,7 +842,7 @@
         grid-template-columns: 1fr;
         padding: 16px 14px 52px;
       }
-      .sidebar { position: static; }
+      .sidebar { display: none; }
       .toc-list {
         flex-direction: row;
         flex-wrap: wrap;
@@ -859,6 +863,7 @@
       .offline-pill { display: none; }
       .hero, .step-card { padding: 18px 16px; }
       .step-tag { display: none; }
+      .shot-frame { padding: 6px; }
     }
   </style>
 </head>
@@ -869,7 +874,7 @@
         <div class="brand-icon" aria-hidden="true">
           <svg viewBox="0 0 24 24" fill="currentColor"><path d="M6.5 19h11a4.5 4.5 0 0 0 .8-8.93A6 6 0 0 0 6.6 8.3 4 4 0 0 0 6.5 19Z"/></svg>
         </div>
-        <span class="brand-title">香港云服务器（云电脑）使用教程</span>
+        <span class="brand-title">海外云服务器（云电脑）使用教程</span>
         <span class="offline-pill">本地离线版</span>
       </div>
       <div class="top-actions">
@@ -880,45 +885,13 @@
   </header>
 
   <div class="shell">
-    <aside class="sidebar" aria-label="目录与快捷复制">
-      <nav class="toc-card">
-        <div class="side-label">教程步骤</div>
-        <ul class="toc-list">
-          <li><a class="toc-link active" href="#step-1"><span class="toc-num">01</span>注册并选香港节点</a></li>
-          <li><a class="toc-link" href="#step-2"><span class="toc-num">02</span>选不限流量与套餐</a></li>
-          <li><a class="toc-link" href="#step-3"><span class="toc-num">03</span>选 Windows 并开通</a></li>
-          <li><a class="toc-link" href="#step-4"><span class="toc-num">04</span>远程桌面详细连接</a></li>
-          <li><a class="toc-link" href="#step-5"><span class="toc-num">05</span>网页 VNC 备用直连</a></li>
-          <li><a class="toc-link" href="#step-6"><span class="toc-num">06</span>常见问题快速排查</a></li>
-        </ul>
-      </nav>
-
-      <div class="quick-card">
-        <div class="side-label">快捷复制</div>
-        <div class="quick-cmd-row">
-          <div>
-            <span class="quick-cmd-name">远程桌面命令</span>
-            <span class="quick-cmd-val">mstsc</span>
-          </div>
-          <button type="button" class="btn btn-sm" data-copy="mstsc" data-label="远程桌面命令">复制</button>
-        </div>
-        <div class="quick-cmd-row">
-          <div>
-            <span class="quick-cmd-name">默认用户名</span>
-            <span class="quick-cmd-val">Administrator</span>
-          </div>
-          <button type="button" class="btn btn-sm" data-copy="Administrator" data-label="默认用户名">复制</button>
-        </div>
-      </div>
-    </aside>
-
     <main class="content">
       <!-- 总览 -->
       <section class="hero">
         <div class="hero-eyebrow">CLOUD SERVER GUIDE · 零基础详细图文版</div>
-        <h1>香港云服务器（云电脑）使用教程</h1>
+        <h1>海外云服务器（韩国 / 日本 / 法兰克福云电脑）使用教程</h1>
         <p class="hero-sub">
-          如果本地网络无法稳定获取币安实时成交、订单簿深度或期权辅助数据，可以租用一台 <strong>中国香港 Windows 云服务器</strong>（相当于一台 24 小时不关机、直连海外行情的云端电脑）。下面从选购、装系统到远程登录一步步讲清，全部图文内置本地，离线也能看。
+          如果本地网络无法稳定获取币安实时成交、订单簿深度或期权辅助数据，可以租用一台 <strong>韩国、日本、德国法兰克福或其他已验证可用的海外 Windows 云服务器</strong>（相当于一台 24 小时不关机、直连海外行情的云端电脑；<strong>注意：中国香港节点已不可用；美国节点现在会获取不到合约数据，请勿选择香港或美国！</strong>）。下面以 <strong>韩国首尔</strong> 机房为例，从选购、装系统到远程登录一步步讲清，全部图文内置本地，离线也能看。
         </p>
 
         <div class="cta-panel">
@@ -933,7 +906,7 @@
         </div>
 
         <div class="flow-strip">
-          <div class="flow-item"><small>STEP 01</small><b>选中国香港 · 极速三网</b></div>
+          <div class="flow-item"><small>STEP 01</small><b>选韩国/日本/法兰克福节点</b></div>
           <div class="flow-item"><small>STEP 02</small><b>切流量不限型选套餐</b></div>
           <div class="flow-item"><small>STEP 03</small><b>必选 Windows 2022</b></div>
           <div class="flow-item"><small>STEP 04-05</small><b>mstsc / VNC 连上云桌面</b></div>
@@ -944,28 +917,32 @@
       <section class="step-card" id="step-1">
         <div class="step-head">
           <span class="step-badge">01</span>
-          <h2>注册登录雨云，选择「中国香港 · 极速三网」机房</h2>
-          <span class="step-tag">CN2 + CMI + CUG</span>
+          <h2>注册登录雨云，选择「韩国首尔 / 日本东京 / 德国法兰克福」等可用海外机房</h2>
+          <span class="step-tag important">切勿选中国香港 / 美国</span>
         </div>
         <div class="step-body">
+          <div class="callout callout-warn" style="margin-top:0">
+            <strong>重要提醒：中国香港云服务器已不再可用，美国节点现在会获取不到合约数据！</strong>请不要再购买「中国香港」「美国」或中国大陆机房，务必选择 <strong>韩国首尔、日本东京、德国法兰克福</strong> 或其他已验证可用的海外节点。
+          </div>
+
           <ol class="op-list">
             <li><span class="op-num">1</span><div>点击上方「打开云服务器链接」进入雨云官网，先完成账号注册并登录。</div></li>
-            <li><span class="op-num">2</span><div>登录后台后，在页面左上角菜单依次点击 <strong>「云产品」→「购买云服务器」</strong>（对应下图上方红框位置）。</div></li>
-            <li><span class="op-num">3</span><div>在机房区域列表里找到 <strong>「中国香港🔥」</strong>（也可以点筛选栏里的 <strong>「海外」</strong> 快速定位），点击卡片展开线路选项。</div></li>
-            <li><span class="op-num">4</span><div>选中下方红框标注的 <strong>「⚡极速三网[三区] · 三网直连 (CN2+CMI+CUG) &lt;35ms」</strong>。</div></li>
+            <li><span class="op-num">2</span><div>登录后台后，在页面上方导航依次点击 <strong>「云产品」→「云服务器」→「购买云服务器」</strong>（对应下图左上角红框位置）。</div></li>
+            <li><span class="op-num">3</span><div>在「1 区域选择」列表里优先找到 <strong>「韩国首尔」</strong>（也可以选择旁边的 <strong>「日本东京」</strong>、<strong>「德国法兰克福」</strong> 或其他已验证可用的海外节点；<strong>不要选美国</strong>），点击卡片展开线路选项。</div></li>
+            <li><span class="op-num">4</span><div>以韩国首尔为例，选中下方红箭头标注的 <strong>「⚡极速三网[一区] · 三网直连 (CN2+CMI+CUG) ≈60ms」</strong>（若选日本东京，同样选「极速三网[一区]」即可；德国法兰克福选择对应可用线路即可）。</div></li>
           </ol>
 
           <div class="callout callout-ok">
-            <strong>为什么推荐香港三区？</strong>既能直接稳定拉取币安合约/订单流/期权接口，又走国内三网直连，远程桌面延迟低于 35ms，操作鼠标画面跟手不卡顿。
+            <strong>为什么优先推荐韩国首尔 / 日本东京 / 德国法兰克福？</strong>这些节点已经过实际验证，可稳定拉取币安现货/合约、实时订单流、挂单热力图与期权辅助数据；其中 <strong>韩国首尔一区</strong> 与 <strong>日本东京一区</strong> 走国内三网直连（延迟约 60ms），远程桌面操作同样流畅不卡顿。美国节点现在会获取不到合约数据，请勿选择。
           </div>
 
           <figure class="shot-card">
             <div class="shot-head">
-              <span><span class="shot-step">1.1</span>云产品 &gt; 购买云服务器 &gt; 中国香港 极速三网[三区]</span>
+              <span><span class="shot-step">1.1</span>云产品 &gt; 云服务器 &gt; 购买云服务器 &gt; 韩国首尔 极速三网[一区]（也可选日本东京/德国法兰克福，切勿选香港/美国）</span>
               <span class="zoom-hint">点击放大</span>
             </div>
-            <div class="shot-frame" data-zoom="./01_region_hk.png" data-caption="进入「云产品 > 购买云服务器」，选中中国香港「极速三网[三区]」">
-              <img src="./01_region_hk.png" alt="购买云服务器选择中国香港极速三网三区" loading="lazy" />
+            <div class="shot-frame" data-zoom="./01_region_kr.png" data-caption="进入「云产品 > 云服务器 > 购买云服务器」，选韩国首尔「极速三网[一区]」（或日本东京、德国法兰克福；切勿选中国香港或美国）">
+              <img src="./01_region_kr.png" alt="购买云服务器选择韩国首尔极速三网一区、日本东京或德国法兰克福节点" loading="lazy" />
             </div>
           </figure>
         </div>
@@ -975,13 +952,13 @@
       <section class="step-card" id="step-2">
         <div class="step-head">
           <span class="step-badge">02</span>
-          <h2>切换「流量不限型」，挑选合适配置套餐</h2>
+          <h2>确认「流量不限型」，挑选合适配置套餐</h2>
           <span class="step-tag">支持后续升级</span>
         </div>
         <div class="step-body">
           <ol class="op-list">
-            <li><span class="op-num">1</span><div>选好香港机房后，页面往下滑到 <strong>「套餐」</strong> 区域，先点选红框内的 <strong>「• 流量不限型」</strong>（避免 24 小时拉取行情和挂单热力图导致流量超额）。</div></li>
-            <li><span class="op-num">2</span><div>在下方三个 KVM 套餐中按需点选（推荐 <strong>KVM 进阶版</strong>；预算有限也可以先选 <strong>KVM 中配版</strong> 试试够不够用，不够用随时可以在控制台一键升级）。</div></li>
+            <li><span class="op-num">1</span><div>选好韩国/日本/德国法兰克福等可用海外机房后，页面往下滑到套餐区域，确认左上角选中 <strong>「∞ 流量不限型」</strong>（避免 24 小时拉取行情和挂单热力图导致流量超额）。</div></li>
+            <li><span class="op-num">2</span><div>在下方 KVM 套餐中按需点选（推荐红框标出的 <strong>KVM 进阶版</strong>；也可以先选 <strong>KVM 中配版</strong> 看看够不够用，不够用随时可以在后台补差价升级）。</div></li>
             <li><span class="op-num">3</span><div><strong>先别急着点结算！</strong>选完套餐后请继续往下滑到第 3 步选择 Windows 操作系统。</div></li>
           </ol>
 
@@ -990,8 +967,8 @@
               <div class="tier-top">
                 <span class="tier-name">KVM 标配版</span>
               </div>
-              <div class="tier-price">10¥/月</div>
-              <div class="tier-spec">CPU：2 核 · 内存：2 GB<br />带宽：10 M 上传 / 50 M 下载<br />硬盘：30-2000 GB</div>
+              <div class="tier-price">42¥/月</div>
+              <div class="tier-spec">CPU：2 核 · 内存：2 GB<br />带宽：10 M 上传 / 10 M 下载<br />硬盘：30-250 GB</div>
               <div class="tier-fit">2 GB 内存跑 Windows + 浏览器会较卡，不建议选这档。</div>
             </div>
             <div class="tier-card">
@@ -999,28 +976,32 @@
                 <span class="tier-name">KVM 中配版</span>
                 <span class="tier-badge alt">尝鲜可选</span>
               </div>
-              <div class="tier-price">19¥/月</div>
-              <div class="tier-spec">CPU：2 核 · 内存：4 GB<br />带宽：15 M 上传 / 50 M 下载<br />硬盘：30-2000 GB</div>
-              <div class="tier-fit">可先买这档体验够不够用，后续在后台随时补差价升级。</div>
+              <div class="tier-price">48¥/月</div>
+              <div class="tier-spec">CPU：2 核 · 内存：4 GB<br />带宽：20 M 上传 / 20 M 下载<br />硬盘：30-250 GB</div>
+              <div class="tier-fit">可先选这档看看够不够用，不够用随时在后台一键升级。</div>
             </div>
             <div class="tier-card rec">
               <div class="tier-top">
                 <span class="tier-name">KVM 进阶版</span>
-                <span class="tier-badge">推荐</span>
+                <span class="tier-badge">热销 · 推荐</span>
               </div>
-              <div class="tier-price">30¥/月</div>
-              <div class="tier-spec">CPU：4 核 · 内存：4 GB<br />带宽：20 M 上传 / 50 M 下载<br />硬盘：30-2000 GB</div>
-              <div class="tier-fit">4 核 4G 流畅运行 Windows 桌面、看盘服务与浏览器多开。</div>
+              <div class="tier-price">60¥/月</div>
+              <div class="tier-spec">CPU：4 核 · 内存：4 GB<br />带宽：25 M 上传 / 25 M 下载<br />硬盘：30-250 GB</div>
+              <div class="tier-fit">4 核 4G 流畅运行 Windows 桌面、多路看盘服务与浏览器多开。</div>
             </div>
+          </div>
+
+          <div class="callout">
+            <strong>价格说明：</strong>以上价目与截图以「韩国首尔 · 极速三网」为例；选择日本东京、德国法兰克福或其他已验证可用的海外节点时，不同机房的月付价格与带宽会略有不同，认准 <strong>4 核 4G（进阶版）</strong> 或 <strong>2 核 4G（中配版）</strong> 即可。
           </div>
 
           <figure class="shot-card">
             <div class="shot-head">
-              <span><span class="shot-step">2.1</span>先点「流量不限型」，再勾选对应套餐卡片</span>
+              <span><span class="shot-step">2.1</span>确认「∞ 流量不限型」，勾选 KVM 进阶版（或中配版）</span>
               <span class="zoom-hint">点击放大</span>
             </div>
-            <div class="shot-frame" data-zoom="./02_plan_tier.png" data-caption="勾选「流量不限型」，推荐 KVM 进阶版，也可先选 KVM 中配版试用">
-              <img src="./02_plan_tier.png" alt="选择流量不限型与KVM套餐" loading="lazy" />
+            <div class="shot-frame" data-zoom="./02_plan_tier.png" data-caption="确认「∞ 流量不限型」，推荐 KVM 进阶版（60¥/月），也可先选 KVM 中配版（48¥/月）试用">
+              <img src="./02_plan_tier.png" alt="选择流量不限型与韩国机房KVM套餐" loading="lazy" />
             </div>
           </figure>
         </div>
@@ -1041,7 +1022,7 @@
           <ol class="op-list">
             <li><span class="op-num">1</span><div>向下滚动到「操作系统」区域，点击带有微软蓝窗图标的 <strong>「Windows」</strong> 卡片。</div></li>
             <li><span class="op-num">2</span><div>展开版本下拉菜单，选择红框标出的 <strong>「Windows 2022 数据中心版」</strong>（兼容性与稳定性最佳；不要选标注“不推荐”的 Windows 2025）。</div></li>
-            <li><span class="op-num">3</span><div>核对右侧订单摘要：<strong>中国香港三区 + 流量不限型 + 中配/进阶版 + Windows 2022</strong>，确认无误后点击底部「立即购买 / 支付」完成下单。</div></li>
+            <li><span class="op-num">3</span><div>核对右侧订单摘要：<strong>韩国首尔一区（或日本东京、德国法兰克福等可用海外节点，切勿选香港/美国）+ 流量不限型 + 中配/进阶版 + Windows 2022</strong>，确认无误后点击底部「立即购买 / 支付」完成下单。</div></li>
             <li><span class="op-num">4</span><div><strong>等待初始化：</strong>支付完成后，系统需要约 <strong>3～5 分钟</strong> 自动安装 Windows 镜像。进入「云产品 → 云服务器 → 我的云服务器」，等状态变为绿色 <strong>「运行中」</strong> 再进行下一步连接。</div></li>
           </ol>
 
@@ -1197,7 +1178,7 @@
             </div>
             <div class="faq-item">
               <div class="faq-q">4. 连上云电脑后怎么运行本项目？</div>
-              <div class="faq-a">连上 <code>mstsc</code> 后，可直接把本地项目文件夹复制（<kbd>Ctrl+C</kbd>）后粘贴（<kbd>Ctrl+V</kbd>）进云电脑，或者在云电脑里下载项目并双击 <code>start_trader.bat</code>，即可在香港网络环境下 24 小时挂机看盘。</div>
+              <div class="faq-a">连上 <code>mstsc</code> 后，可直接把本地项目文件夹复制（<kbd>Ctrl+C</kbd>）后粘贴（<kbd>Ctrl+V</kbd>）进云电脑，或者在云电脑里下载项目并双击 <code>start_trader.bat</code>，即可在韩国 / 日本 / 德国法兰克福等可用海外网络环境下 24 小时挂机看盘。</div>
             </div>
           </div>
         </div>

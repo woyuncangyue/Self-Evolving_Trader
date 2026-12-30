@@ -151,19 +151,20 @@ exit /b 0
 
 :find_python
 set "PY="
+call :probe_path "%PROJECT%\.venv\Scripts\python.exe"
+if defined PYTHON_HOME call :probe_path "%PYTHON_HOME%\python.exe"
+for /d %%D in ("%PROJECT%\..\*") do call :probe_path "%%~fD\tools\client-venv\Scripts\python.exe"
 call :probe_command "py -3"
 call :probe_command "python"
 call :probe_command "python3"
 for %%D in (313 312 311 310) do call :probe_path "%LOCALAPPDATA%\Programs\Python\Python%%D\python.exe"
 for %%D in (313 312 311 310) do call :probe_path "C:\Program Files\Python%%D\python.exe"
 for %%D in (313 312 311 310) do call :probe_path "C:\Python%%D\python.exe"
-call :probe_path "%USERPROFILE%\.workbuddy\binaries\python\versions\3.13.12\python.exe"
-call :probe_path "C:\Users\Administrator\.workbuddy\binaries\python\versions\3.13.12\python.exe"
 exit /b 0
 
 :probe_command
 if defined PY exit /b 0
-%~1 -c "import sys" >nul 2>&1
+%~1 -c "import sys; sys.exit(sys.version_info[:2] < (3,10))" >nul 2>&1
 if errorlevel 1 exit /b 0
 set "PY=%~1"
 exit /b 0
@@ -171,7 +172,7 @@ exit /b 0
 :probe_path
 if defined PY exit /b 0
 if not exist "%~1" exit /b 0
-"%~1" -c "import sys" >nul 2>&1
+"%~1" -c "import sys; sys.exit(sys.version_info[:2] < (3,10))" >nul 2>&1
 if errorlevel 1 exit /b 0
 set "PY="%~1""
 exit /b 0
@@ -219,7 +220,6 @@ echo.
 echo   Direct paths already tried:
 echo     %%LOCALAPPDATA%%\Programs\Python\Python313\python.exe
 echo     C:\Program Files\Python313\python.exe
-echo     C:\Users\Administrator\.workbuddy\binaries\python\versions\3.13.12\python.exe
 goto :fail
 
 :fail

@@ -26,6 +26,20 @@
   const hm = t => { const d = new Date(t * 1000); return `${pad(d.getHours())}:${pad(d.getMinutes())}`; };
   const mdhm = t => { const d = new Date(t * 1000); return `${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${hm(t)}`; };
   const fx = (v, d = 2) => (v === null || v === undefined || v === 0 || isNaN(v)) ? "—" : Number(v).toFixed(d);
+  // Same decimal half-up rule as web.price_display; do not round the underlying order.
+  let quoteTick = "0.01";
+  function quotePrice(value, showZero = false) {
+    if (value == null || !Number.isFinite(+value) || (!showZero && +value === 0)) return "—";
+    const digits = (quoteTick.split(".")[1] || "").length;
+    const step = BigInt(quoteTick.replace(".", ""));
+    const [mantissa, exponent = 0] = String(Math.abs(+value)).split("e");
+    const power = digits + Number(exponent) - (mantissa.split(".")[1] || "").length;
+    const numerator = BigInt(mantissa.replace(".", "")) * 10n ** BigInt(Math.max(power, 0));
+    const divisor = step * 10n ** BigInt(Math.max(-power, 0));
+    const rounded = ((2n * numerator + divisor) / (2n * divisor)) * step;
+    const text = String(rounded).padStart(digits + 1, "0");
+    return (value < 0 && rounded ? "-" : "") + (digits ? text.slice(0, -digits) + "." + text.slice(-digits) : text);
+  }
   const esc = s => String(s ?? "").replace(/[&<>]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" }[c]));
 
   /* ---------------- 图表 ---------------- */
@@ -42,7 +56,7 @@
       crosshair: { mode: LW.CrosshairMode.Normal,
                    vertLine: { color: "rgba(94,234,212,0.35)", labelBackgroundColor: "#0d9488" },
                    horzLine: { color: "rgba(94,234,212,0.35)", labelBackgroundColor: "#0d9488" } },
-      localization: { timeFormatter: t => mdhm(t), priceFormatter: p => p.toFixed(2) },
+      localization: { timeFormatter: t => mdhm(t), priceFormatter: p => quotePrice(p, true) },
     }, opts));
   }
   const candleOpts = { upColor: C.up, downColor: C.down, borderUpColor: C.up, borderDownColor: C.down,
@@ -294,7 +308,7 @@
           octx.strokeStyle = color; octx.globalAlpha = .85; octx.setLineDash([6, 4]); octx.lineWidth = 1.2;
           octx.beginPath(); octx.moveTo(0, yc); octx.lineTo(paneW, yc); octx.stroke(); octx.setLineDash([]);
           octx.globalAlpha = 1;
-          const txt = `${label} ${price.toFixed(2)}`;
+          const txt = `${label} ${quotePrice(price)}`;
           const tw = octx.measureText(txt).width;
           octx.fillStyle = "rgba(5,9,16,0.85)";
           octx.fillRect(6, yc - 17, tw + 12, 15);
@@ -456,12 +470,30 @@
 
   /* ---------------- 状态 ---------------- */
   let lastPrice = null, S = null;
+  let webEffects = true;
+  function applyWebEffects(enabled) {
+    const next = enabled !== false;
+    if (next === webEffects) return;
+    webEffects = next;
+    document.documentElement.classList.toggle("effects-off", !webEffects);
+    if (window.__backgroundEffects) window.__backgroundEffects.setEnabled(webEffects);
+    if (!webEffects && typeRaf) { cancelAnimationFrame(typeRaf); typeRaf = 0; }
+    kickType();
+  }
+  // 页面内统一开关：/api/config 的 web_effects 经 /api/state 驱动。
+  window.WebEffects = { setEnabled: applyWebEffects };
   const isBinanceSource = source => source === "binance_spot" || source === "binance";
   const marketLabels = { binance_spot: "BINANCE · SPOT", binance: "BINANCE · PERP", mt5: "METATRADER 5", tradingview: "TRADINGVIEW" };
   let notifiedFeedFailure = "";
   const feedDialog = $("feedUnavailableDialog");
   const spotFallback = $("fallbackToSpot");
   const marketDialog = $('marketDialog');
+  const telemetryDialog = $("telemetryConsentDialog");
+  const acceptTelemetryBtn = $("acceptTelemetry");
+  const declineTelemetryBtn = $("declineTelemetry");
+  let telemetryConsentFetched = false;
+  let telemetryConsentPending = false;
+  let telemetryConsentShown = false;
   const sourceNames = { binance_spot: '币安现货', binance: '币安合约', tradingview: 'TradingView', mt5: 'MT5' };
   const marketKey = s => JSON.stringify([s.source, s.symbol, s.interval]);
 
@@ -512,7 +544,7 @@
       const reveal = selected && !card.classList.contains('active');
       card.classList.toggle('active', selected);
       pick.setAttribute('aria-pressed', String(selected));
-      const phase = m.error ? '行情异常' : m.booting ? '连接中' : m.paused ? '已暂停' : m.busy ? (m.task || '分析中') : PHASE_NAME[m.phase] || '等待中';
+      const phase = m.error ? '行情异常' : m.booting ? '连接中' : m.paused ? '已暂停' : m.busy ? (m.task || '分析中') : PHASE_NAME[displayPhase(m.phase, m.position)] || '等待中';
       const price = m.price == null ? '—' : Number(m.price).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 8 });
       const name = `${sourceNames[m.source] || m.source} · ${m.symbol} · ${m.interval}`;
       pick.title = `${name} · ${m.error || phase}${m.last_action ? ' · 最近：' + (ACT[m.last_action] || m.last_action) : ''}`;
@@ -621,28 +653,40 @@
   };
   let warnedStreamRun = null;
   function updateFeedDialog(s) {
-    const name = s.source === "tradingview" ? "TradingView" : s.source === "binance" ? "币安合约" : "";
+    const sourceName = sourceNames[s.source] || s.source || "行情";
     const timeout = isBinanceSource(s.source) && !s.connectivity_failed &&
       (s.stream_timeouts || []).some(k => k === 'trade' || k === 'depth');
-    if (!timeout && (!s.connectivity_failed || !name)) {
+    const dataFailed = !!s.connectivity_failed;
+    if (!timeout && !dataFailed) {
       notifiedFeedFailure = "";
       if (feedDialog.open) feedDialog.close();
       return;
     }
-    const key = JSON.stringify([s.source, s.symbol, s.interval, timeout ? 'stream' : 'feed', s.run_id]);
+    const key = JSON.stringify([s.source, s.symbol, s.interval, timeout ? 'stream' : 'feed', s.run_id, s.error || '']);
     if (key === notifiedFeedFailure) return;
     if (feedDialog.open) feedDialog.close();
     if (timeout && (warnedStreamRun === s.run_id || (s.run_id && localStorage.getItem('orderflowWarningRun') === s.run_id))) return;
     if (document.querySelector('dialog[open]')) return;
-    $("feedUnavailableTitle").textContent = timeout ? '币安订单流连接超时' : `无法连接${name}行情`;
+    $("feedUnavailableTitle").textContent = timeout ? '币安订单流连接超时' : `获取${sourceName}行情异常`;
     $("feedUnavailableDesc").textContent = timeout
       ? '当前网络无法正常获取实时成交或订单簿深度数据，部分订单流辅助信息暂不可用。\n可能会导致分析不精确，影响关键决策。\n需要科学上网或使用云服务器才能正常获取实时成交或订单簿深度数据'
-      : `当前网络暂时无法获取${name}行情。你可以切回币安现货继续看盘，或查看云服务器部署说明。`;
-    spotFallback.textContent = timeout ? '关闭订单流辅助Ai分析功能' : '切换回币安现货数据源';
-    spotFallback.dataset.action = timeout ? 'disableOrderflow' : 'switchToSpot';
+      : `当前获取${sourceName}行情数据异常，请检查网络或稍后重试。\n若本地网络持续异常，可参考云服务器部署说明。`;
+    const canSwitchToSpot = s.source === 'binance' || s.source === 'tradingview';
+    if (timeout) {
+      spotFallback.textContent = '关闭订单流辅助Ai分析功能';
+      spotFallback.dataset.action = 'disableOrderflow';
+    } else if (canSwitchToSpot) {
+      spotFallback.textContent = '切换回币安现货数据源';
+      spotFallback.dataset.action = 'switchToSpot';
+    } else {
+      spotFallback.textContent = '知道了';
+      spotFallback.dataset.action = 'close';
+    }
     feedDialog.querySelector('.assist-dialog-note').textContent = timeout
-      ? (activeId ? '关闭后，所有监控市场都将停用订单流和期权辅助。' : '关闭后将停用订单流和期权辅助。')
-      : '切换数据源会结束当前模拟局。云服务器的可用性取决于部署地区和网络。';
+      ? (activeId ? '关闭后，所有监控市场都将停用订单流和期权辅助。若使用云服务器，请勿选中国香港、美国（美国节点会获取不到合约数据），推荐韩国、日本、德国法兰克福等可用海外节点。' : '关闭后将停用订单流和期权辅助。若使用云服务器，请勿选中国香港、美国（美国节点会获取不到合约数据），推荐韩国、日本、德国法兰克福等可用海外节点。')
+      : canSwitchToSpot
+        ? '切换数据源会结束当前模拟局。云服务器的可用性取决于部署地区和网络（请勿选中国香港、美国；美国节点会获取不到合约数据，推荐韩国、日本、德国法兰克福等可用海外节点）。'
+        : '云服务器的可用性取决于部署地区和网络（请勿选中国香港、美国；美国节点会获取不到合约数据，推荐韩国、日本、德国法兰克福等可用海外节点）。';
     feedDialog.showModal();
     if (timeout) {
       warnedStreamRun = s.run_id;
@@ -651,7 +695,9 @@
     notifiedFeedFailure = key;
   }
   spotFallback.onclick = async () => {
-    const disable = spotFallback.dataset.action === 'disableOrderflow';
+    const action = spotFallback.dataset.action;
+    if (action === 'close') { feedDialog.close(); return; }
+    const disable = action === 'disableOrderflow';
     spotFallback.disabled = true;
     try {
       const r = await postCfg(disable ? { orderflow: false } : { source: "binance_spot" });
@@ -664,10 +710,66 @@
   };
   $("feedCloudGuide").onclick = () => feedDialog.close();
 
+  function showTelemetryConsentIfReady() {
+    if (!telemetryConsentPending || telemetryConsentShown || !telemetryDialog) return;
+    if (document.querySelector('dialog[open]')) return;
+    telemetryConsentPending = false;
+    telemetryConsentShown = true;
+    telemetryDialog.showModal();
+  }
+  async function checkTelemetryConsent() {
+    if (telemetryConsentFetched || telemetryConsentShown || !telemetryDialog) return;
+    telemetryConsentFetched = true;
+    try {
+      const cfg = await (await fetch("/api/config")).json();
+      if (!cfg) { telemetryConsentFetched = false; return; }
+      if (!cfg.share_telemetry_prompted && !cfg.share_telemetry) {
+        telemetryConsentPending = true;
+        showTelemetryConsentIfReady();
+      }
+    } catch {
+      telemetryConsentFetched = false;
+    }
+  }
+  async function submitTelemetryConsent(accepted) {
+    if (!telemetryDialog) return;
+    acceptTelemetryBtn.disabled = declineTelemetryBtn.disabled = true;
+    try {
+      const r = await (await fetch("/api/config", {
+        method: "POST",
+        headers: { "content-type": "application/json", ...marketHeaders() },
+        body: JSON.stringify({ share_telemetry: accepted, share_telemetry_prompted: true }),
+      })).json();
+      if (r && r.ok) {
+        CFG = r.config || CFG;
+        telemetryDialog.close();
+        const chk = $("setShareTelemetry");
+        if (chk) {
+          chk.checked = !!CFG.share_telemetry;
+          const okCnt = CFG.telemetry_stats && CFG.telemetry_stats.sent_ok ? CFG.telemetry_stats.sent_ok : 0;
+          const st = $("shareTelemetryStatus");
+          if (st) st.textContent = CFG.share_telemetry ? ("已开启" + (okCnt ? " · 已上传 " + okCnt + " 条" : "")) : "未开启";
+        }
+        toast(accepted
+          ? "已开启：将按设置通过 HTTPS 上传 AI 决策与行情数据。"
+          : "已选择不上传，后续可随时在「设置」中重新开启");
+      } else {
+        toast((r && r.error) || "保存设置失败，请重试");
+      }
+    } catch {
+      toast("保存设置失败，请检查服务连接");
+    } finally {
+      acceptTelemetryBtn.disabled = declineTelemetryBtn.disabled = false;
+    }
+  }
+  if (acceptTelemetryBtn) acceptTelemetryBtn.onclick = () => submitTelemetryConsent(true);
+  if (declineTelemetryBtn) declineTelemetryBtn.onclick = () => submitTelemetryConsent(false);
+
   async function loadState() {
     if (mutating) return;
     const current = view, s = await readView('/api/state');
     if (!s || view !== current || mutating) return;
+    if (typeof s.web_effects === "boolean") applyWebEffects(s.web_effects);
     const id = s.multi_market ? s.market_id : null;
     if (id !== activeId || (S && marketKey(S) !== marketKey(s))) resetView(id);
     $('marketStrip').hidden = !id;
@@ -682,12 +784,15 @@
       applyHeatToggle(isBinanceSource(s.source));
     }
     S = s;
+    quoteTick = s.price_tick || "0.01";
     if (first) {
       if (id) loadMarkets();
       connectStream();
       reloadIfSettings();
     }
     if (ready) { loadBars(); loadHeat(); }
+    checkTelemetryConsent();
+    showTelemetryConsentIfReady();
     updateFeedDialog(s);
     if (!isBinanceSource(s.source) || s.booting) HEAT = null;
     if (s.booting) {
@@ -736,13 +841,17 @@
     if (zn) zn.textContent = `当前区间带宽≈${(2 * am * atr).toFixed(1)} 点`;
   }
 
+  function displayPhase(phase, position) {
+    return phase === 'engaged' && position ? 'holding' : phase;
+  }
+
   function renderTop(s) {
     $("symName").textContent = s.symbol;
     $("tfChip").textContent = s.interval || "";
     $("hiTf").textContent = s.high_interval ? " · 大周期 " + s.high_interval : "";
     const pe = $("price");
     if (s.price != null) {
-      pe.textContent = Number(s.price).toFixed(2);
+      pe.textContent = quotePrice(s.price);
       if (lastPrice !== null && s.price !== lastPrice) {
         pe.classList.remove("up", "down"); void pe.offsetWidth;
         pe.classList.add(s.price > lastPrice ? "up" : "down");
@@ -750,12 +859,13 @@
       lastPrice = s.price;
     }
     const a = s.ai;
+    const phase = displayPhase(a.phase, s.position);
     if (a.paused) setAi({ main: "AI 已暂停", sub: "点击继续", cls: "paused" });
     else if (a.recovering) setAi({ main: "恢复模拟局", sub: `剩 ${a.recovering} 根 · 只执行原订单`, cls: "busy" });
     else if (a.busy) setAi({ main: "AI 思考中", sub: a.task, cls: "busy" });
     else {
       const sub = { waiting: "等价格碰区间", skipping: `铁丝网 · 跳过剩 ${a.skip_left} 根`,
-                    engaged: "下一根收盘决策", planning: "准备开局" }[a.phase] || a.phase;
+                    engaged: "下一根收盘决策", holding: "等待触及支撑或阻力", planning: "准备开局" }[phase] || phase;
       setAi({ main: a.phase === "skipping" ? "AI 观望" : "AI 待命", sub });
     }
     const tfSec = s.tf_sec || 900;
@@ -776,7 +886,8 @@
     const cdBox = $("cdNum").closest(".countdown");
     if (cdBox) cdBox.title = s.interval ? `距本根 ${s.interval} 收盘` : "距本根收盘";
     const cd = hasCd ? `${fmtCountdown(s.countdown)} 后收盘` : "";
-    $("streamSub").textContent = a.paused ? "已暂停" : a.busy ? `分析中 · ${a.task}` : (cd ? `等待下一根 · ${cd}` : "等待下一根");
+    $("streamSub").textContent = a.paused ? "已暂停" : a.busy ? `分析中 · ${a.task}` :
+      phase === "holding" ? "持仓 · 等待新触及区间" : (cd ? `等待下一根 · ${cd}` : "等待下一根");
     updateAtrPts(s);
   }
 
@@ -784,7 +895,8 @@
     planning: ["◎", "开局判周期", "AI 正在结合主图和大周期，判断周期并给出支撑阻力"],
     skipping: ["⏸", "跳过铁丝网", "行情没有清晰结构，AI 选择先观望"],
     waiting: ["◇", "等待价格碰到区间", "价格进入支撑或阻力带后，开始逐根决策"],
-    engaged: ["◆", "逐根决策中", "每根主图 K 线收盘后，AI 决定挂单、撤单或持有"],
+    engaged: ["◆", "逐根决策中", "每根主图 K 线收盘后，AI 决定挂单、撤单或观望"],
+    holding: ["◆", "持仓监控中", "收盘时，若本根触及支撑带或阻力带，AI 才分析。连续触及同一带只分析一次，止盈止损仍实时检查。"],
     done: ["✓", "本局结束", "马上开始下一局"],
   };
 
@@ -809,7 +921,7 @@
   const rr = st => (st.entry && st.sl && st.tp1) ? (Math.abs(st.tp1 - st.entry) / Math.abs(st.entry - st.sl)).toFixed(2) : "—";
 
   function renderDecision(s) {
-    const ph = PHASE[s.ai.phase] || PHASE.planning;
+    const ph = PHASE[displayPhase(s.ai.phase, s.position)] || PHASE.planning;
     let h = `<div class="card"><div class="card-h"><span class="card-t">STAGE · 阶段</span>
       <span class="muted small mono">${s.episode.restored ? '已恢复 · ' : ''}${esc(s.episode.id || "")}</span></div>
       <div class="phase"><div class="phase-ico">${ph[0]}</div><div>
@@ -829,16 +941,16 @@
       h += `<div class="card"><div class="card-h"><span class="card-t">DECISION · 最新决策</span>
         <span class="muted small mono">${d.settled_at ? mdhm(d.settled_at) : (d.t ? mdhm(d.t + s.tf_sec) : "")}</span></div>
         <div>${actBadge(d)} ${cycleChip(d.cycle)}</div>`;
-      if (d.action === "tp1_partial" && d.exit) h += `<div class="kv"><div><span>平半仓价</span><b class="c-tp">${fx(d.exit)}</b></div>
+      if (d.action === "tp1_partial" && d.exit) h += `<div class="kv"><div><span>平半仓价</span><b class="c-tp">${quotePrice(d.exit)}</b></div>
         <div><span>已锁收益</span><b class="c-tp">${d.realized_R ? "+" + Number(d.realized_R).toFixed(2) + "R" : "—"}</b></div>
-        <div><span>剩余止损</span><b class="c-sl">${fx(d.sl)}</b></div>
-        <div><span>剩余 TP2</span><b class="c-tp">${fx(d.tp2)}</b></div></div>`;
-      else if (d.reverse_exit && d.entry) h += `<div class="kv"><div><span>平仓触发价</span><b class="c-sl">${fx(d.entry)}</b></div>
+        <div><span>剩余止损</span><b class="c-sl">${quotePrice(d.sl)}</b></div>
+        <div><span>剩余 TP2</span><b class="c-tp">${quotePrice(d.tp2)}</b></div></div>`;
+      else if (d.reverse_exit && d.entry) h += `<div class="kv"><div><span>平仓触发价</span><b class="c-sl">${quotePrice(d.entry)}</b></div>
         <div><span>方式</span><b>${d.action === "place_stop" ? "突破触发·仅平仓" : "限价触发·仅平仓"}</b></div></div>`;
-      else if (d.entry) h += `<div class="kv"><div><span>入场</span><b class="c-entry">${fx(d.entry)}</b></div>
-        <div><span>止损</span><b class="c-sl">${fx(d.sl)}</b></div>
-        <div><span>TP1</span><b class="c-tp">${fx(d.tp1)}</b></div>
-        <div><span>TP2</span><b class="c-tp">${fx(d.tp2)}</b></div>
+      else if (d.entry) h += `<div class="kv"><div><span>入场</span><b class="c-entry">${quotePrice(d.entry)}</b></div>
+        <div><span>止损</span><b class="c-sl">${quotePrice(d.sl)}</b></div>
+        <div><span>TP1</span><b class="c-tp">${quotePrice(d.tp1)}</b></div>
+        <div><span>TP2</span><b class="c-tp">${quotePrice(d.tp2)}</b></div>
         <div><span>TP1 盈亏比</span><b>${rr(d)}</b></div></div>`;
       if (d.reason) h += `<div class="reason">${esc(d.reason)}</div>`;
       h += `</div>`;
@@ -848,7 +960,7 @@
 
   /* ---------------- AI 实时分析（SSE 流式 + 打字机） ---------------- */
   const PHASE_NAME = { planning: "开局判周期", skipping: "重新判周期", waiting: "等待入场",
-                       engaged: "逐根决策", plan: "开局判周期", decide: "逐根决策", manual: "手动模拟决策" };
+                       engaged: "逐根决策", holding: "等待触及区间", plan: "开局判周期", decide: "收盘决策", manual: "手动模拟决策" };
   const segs = new Map();            // id -> 段
   let streamAtBottom = true, liveSeg = null;
   const pane = $("streamPane");
@@ -913,18 +1025,23 @@
                 rRaw: "", cRaw: "", rShown: 0, aShown: 0, chipSig: "", done: false };
     segs.set(d.id, g);
     while (segs.size > 8) { const [k, v] = segs.entries().next().value; v.el.remove(); segs.delete(k); }
-    feedSeg(g, d.reasoning || "", d.content || "");
+    g.rRaw = d.reasoning || ""; g.cRaw = d.content || "";
     if (instant) { g.rShown = g.rRaw.length; g.aShown = 1e9; }
     if (d.done) g.done = true;
+    kickType();
     return g;
   }
-  function feedSeg(g, r, c) { g.rRaw += r; g.cRaw += c; }
+  function feedSeg(g, r, c) { g.rRaw += r; g.cRaw += c; kickType(); }
 
   // 打字机：每帧把显示长度往真实长度推进，积压越多推得越快
+  let typeRaf = 0;
   function typeLoop() {
+    typeRaf = 0;
     for (const g of segs.values()) {
       const rTarget = g.rRaw.length;
-      if (g.rShown < rTarget) {
+      if (!webEffects) {
+        g.rShown = rTarget;
+      } else if (g.rShown < rTarget) {
         g.rShown = Math.min(rTarget, g.rShown + Math.max(2, Math.ceil((rTarget - g.rShown) / 10)));
       }
       if (g.rShown > 0) {
@@ -934,7 +1051,12 @@
         g.thinkTxt.scrollTop = g.thinkTxt.scrollHeight;
       }
       const reason = partialStr(g.cRaw, "reason") ?? "";
-      if (g.aShown < reason.length) g.aShown = Math.min(reason.length, g.aShown + Math.max(1, Math.ceil((reason.length - g.aShown) / 14)));
+      if (!webEffects) {
+        g.aShown = reason.length;
+      } else {
+        if (g.aShown > reason.length) g.aShown = reason.length;
+        if (g.aShown < reason.length) g.aShown = Math.min(reason.length, g.aShown + Math.max(1, Math.ceil((reason.length - g.aShown) / 14)));
+      }
       const shown = reason.slice(0, g.aShown);
       const live = !g.done || g.aShown < reason.length;
       const caret = live && g === liveSeg ? '<span class="caret"></span>' : "";
@@ -944,9 +1066,13 @@
       if (sig !== g.chipSig) { g.chipSig = sig; const ch = chipsHtml(g.cRaw, g.phase); if (g.chips.__h !== ch) { g.chips.innerHTML = ch; g.chips.__h = ch; } }
     }
     if (streamAtBottom) pane.scrollTop = pane.scrollHeight;
-    requestAnimationFrame(typeLoop);
+    if (webEffects) typeRaf = requestAnimationFrame(typeLoop);
   }
-  requestAnimationFrame(typeLoop);
+  function kickType() {
+    if (!webEffects) { typeLoop(); return; }
+    if (!typeRaf) typeRaf = requestAnimationFrame(typeLoop);
+  }
+  kickType();
 
   function setLive(on) { $("streamBox").classList.toggle("live", on); }
 
@@ -1007,22 +1133,23 @@
           <span class="bar-lbl" style="left:${pos(p.entry)}%;color:${C.entry}">入场</span>
           <span class="bar-lbl" style="left:${pos(p.tp1)}%;color:${C.tp}">TP1</span>
           <span class="bar-lbl" style="left:${pos(p.tp2)}%;color:${C.tp}">TP2</span></div>
-        <div class="kv"><div><span>入场</span><b class="c-entry">${fx(p.entry)}</b></div>
-        <div><span>止损</span><b class="c-sl">${fx(p.sl)}</b></div>
-        <div><span>TP1</span><b class="c-tp">${fx(p.tp1)}</b></div>
-        <div><span>TP2</span><b class="c-tp">${fx(p.tp2)}</b></div>
-        <div><span>每 R 风险</span><b>${fx(p.risk)}</b></div>
+        <div class="kv"><div><span>入场</span><b class="c-entry">${quotePrice(p.entry)}</b></div>
+        <div><span>止损</span><b class="c-sl">${quotePrice(p.sl)}</b></div>
+        <div><span>TP1</span><b class="c-tp">${quotePrice(p.tp1)}</b></div>
+        <div><span>TP2</span><b class="c-tp">${quotePrice(p.tp2)}</b></div>
+        <div><span>每 R 风险</span><b>${quotePrice(p.risk)}</b></div>
         <div><span>半仓</span><b>${p.half_closed ? "TP1 已平一半" : "未平"}</b></div>
-        ${(o && o.side !== p.side && o.entry) ? `<div><span>反向平仓</span><b class="c-sl">${fx(o.entry)} (${o.kind === "stop" ? "突破" : "限价"})</b></div>` : ""}</div>
-        <div class="muted small">止盈止损及反向平仓触价即实时结算（不等收盘）；TP1 平一半，剩半仓用原止损扛到 TP2。</div></div>`;
+        ${(o && o.side !== p.side && o.entry) ? `<div><span>反向平仓</span><b class="c-sl">${quotePrice(o.entry)} (${o.kind === "stop" ? "突破" : "限价"})</b></div>` : ""}</div>
+        <div class="muted small">已持仓 ${s.held_bars} 根 · 距超时剩余 ${Math.max(0, s.max_hold_bars - s.held_bars)} 根（成交当根收盘计 1，半仓不重置）</div>
+        <div class="muted small">先检查止盈止损及反向平仓，达到持仓上限后按收盘价平仓。</div></div>`;
     } else if (o) {
       const dist = s.price != null ? (o.entry - s.price) : null;
       h = `<div class="card"><div class="card-h"><span class="card-t">ORDER · 挂单中</span>
         <span class="badge ${o.side === "buy" ? "b-buy" : "b-sell"}">${o.kind === "stop" ? "突破单" : "限价单"} · ${o.side === "buy" ? "多" : "空"}</span></div>
-        <div class="kv"><div><span>挂单价</span><b class="c-entry">${fx(o.entry)}</b></div>
-        <div><span>距现价</span><b>${dist == null ? "—" : (dist >= 0 ? "+" : "") + dist.toFixed(2)}</b></div>
-        <div><span>止损</span><b class="c-sl">${fx(o.sl)}</b></div>
-        <div><span>TP1 / TP2</span><b class="c-tp small">${fx(o.tp1)} / ${fx(o.tp2)}</b></div></div>
+        <div class="kv"><div><span>挂单价</span><b class="c-entry">${quotePrice(o.entry)}</b></div>
+        <div><span>距现价</span><b>${dist == null ? "—" : (dist >= 0 ? "+" : "") + quotePrice(dist, true)}</b></div>
+        <div><span>止损</span><b class="c-sl">${quotePrice(o.sl)}</b></div>
+        <div><span>TP1 / TP2</span><b class="c-tp small">${quotePrice(o.tp1)} / ${quotePrice(o.tp2)}</b></div></div>
         <div class="muted small">每根收盘 AI 可以撤单或改价。</div></div>`;
     } else {
       h = `<div class="card"><div class="empty">空仓 · 没有挂单</div></div>`;
@@ -1039,11 +1166,14 @@
       detail = st.reason ? `<div class="reason">${esc(st.reason)}</div>` : "";
     } else {
       line = actBadge(st);
-      if (st.action === "filled") line += `@ ${fx(st.filled_at)}`;
-      else if (st.action === "tp1_partial") line += `@ ${fx(st.exit)}${st.realized_R ? ` <span class="mono small c-tp">+${Number(st.realized_R).toFixed(2)}R</span>` : ""}`;
-      else if (st.action === "auto_exit") line += `${esc(st.outcome || "")} @ ${fx(st.exit)}`;
-      else if (st.reverse_exit && st.entry) line += `<span class="mono small">@ ${fx(st.entry)} · 仅平仓</span>`;
-      else if (st.entry) line += `<span class="mono small">${fx(st.entry)} / SL ${fx(st.sl)}</span>`;
+      if (st.action === "filled") line += `@ ${quotePrice(st.filled_at)}`;
+      else if (st.action === "tp1_partial") line += `@ ${quotePrice(st.exit)}${st.realized_R ? ` <span class="mono small c-tp">+${Number(st.realized_R).toFixed(2)}R</span>` : ""}`;
+      else if (st.action === "auto_exit") {
+        line += `${esc(st.outcome || "")} @ ${quotePrice(st.exit)}`;
+        if (st.held_bars != null) line += ` · ${st.held_bars} 根 · ${Number(st.net_R).toFixed(2)}R`;
+      }
+      else if (st.reverse_exit && st.entry) line += `<span class="mono small">@ ${quotePrice(st.entry)} · 仅平仓</span>`;
+      else if (st.entry) line += `<span class="mono small">${quotePrice(st.entry)} / SL ${quotePrice(st.sl)}</span>`;
       else line += `<span class="muted small">${esc((st.reason || "").slice(0, 26))}</span>`;
       if (st.reason) detail = `<div class="reason">${esc(st.reason)}</div>`;
     }
@@ -1074,8 +1204,8 @@
     if (!d) return;
     let t = `${d.settled_at ? hm(d.settled_at) : (d.t ? hm(d.t + s.tf_sec) : "")} · ${ACT[d.action] || d.action}`;
     if (d.side) t += d.side === "buy" ? " 多" : " 空";
-    if (d.entry) t += ` @${fx(d.entry)}`;
-    else if (d.action === "tp1_partial" && d.exit) t += ` @${fx(d.exit)}`;
+    if (d.entry) t += ` @${quotePrice(d.entry)}`;
+    else if (d.action === "tp1_partial" && d.exit) t += ` @${quotePrice(d.exit)}`;
     if (d.reason) t += ` · ${d.reason}`;
     $("summaryText").textContent = t;
   }
@@ -1117,7 +1247,7 @@
         <button type="button" class="support-close" aria-label="关闭">×</button>
         <div class="support-title">支持作者 · 获取完整经验库</div>
         <div class="support-body">
-          <p>可以联系作者本人 QQ：<b>564020069</b>，也就是群管理员<b>"远程部署-咨询请付费"</b>。</p>
+          <p>可以联系作者本人 QQ：<b>1335504623</b>，也就是群管理员<b>"远程部署-咨询请付费"</b>。</p>
           <p>赞助 <b class="support-price">66 元</b> 后即可获得作者本人完整经验库：里面有作者从 2000 条经验卡中严选出来的 <b>300 张经验卡</b>（每个市场周期盈利和亏损各 30 张，覆盖了行情的各种情况）。</p>
           <p>经过多次对照实验后发现，在相同行情下，使用了完整经验库的比没使用经验库的<b>胜率高 11%</b>，且<b>盈亏比更高</b>。</p>
           <p>实测：自己想跑收集到这么多经验卡的话，Token费用远远不止66元。。。</p>
@@ -1151,6 +1281,15 @@
     const sa = CFG.sources.map(([v, t]) => `<option value="${v}">${t}</option>`).join("");
     const iv = CFG.intervals.map(x => `<option value="${x}">${x}</option>`).join("");
     const symbolOptions = CFG.presets.map(x => `<option value="${esc(x)}"></option>`).join("");
+    const modelManaged = !!(CFG.model && CFG.model.managed);
+    const modelExtra = modelManaged ? "" : `
+        <div class="set-row"><label>模型名</label>
+          <input class="txt w" id="setModel" placeholder="填写接口支持的型号" value="${esc(CFG.model ? CFG.model.model : "")}"></div>
+        <div class="set-row"><label>API Key</label>
+          <input class="txt w" id="setKey" type="password" autocomplete="off"
+                 placeholder="${CFG.model && CFG.model.has_key ? esc(CFG.model.key_mask) + "（留空=不改）" : "填入你的 Key"}"></div>`;
+    const modelHint = modelManaged ? `<div class="set-hint settings-footer">当前为受保护通道，API URL 可直接修改。保存新的 URL 后，如不再是受保护通道，将显示模型名和 API Key 输入框。</div>` :
+      `<div class="set-hint settings-footer">填写 API 基础地址，不带 /chat/completions；留空使用默认接口。切换地址时请填写对应的 Key。Key 仅保存在本地，保存后下次调用生效。</div>`;
     $("tab-settings").innerHTML = `
       ${activeId ? `<div class="set-hint">当前市场：${esc(sourceNames[CFG.source] || CFG.source)} · ${esc(CFG.symbol)} · ${esc(CFG.interval)}。品种和周期设置只修改此市场。</div>` : ''}
       <div class="card"><div class="card-h"><span class="card-t">ASSIST · AI 辅助数据</span>
@@ -1189,24 +1328,21 @@
       <div class="card experience-cards"><div class="card-h"><span class="card-t">CARDS · 经验卡库</span>
         <button type="button" class="icon-btn" id="refreshCards">刷新</button></div>
         <div id="cardsSummary" class="cards-summary" role="status">正在读取经验卡…</div>
+        <a class="icon-btn" href="/static/entry/index.html" target="_blank" rel="noopener" style="margin-top:10px;text-decoration:none">查看入场经验与影子复盘 ↗</a>
         <button type="button" class="support-btn" id="supportAuthor">支持作者 · 获取完整经验库</button>
       </div>
 
       <div class="card"><div class="card-h"><span class="card-t">MODEL · 模型</span>
-        <span class="muted small">${CFG.model && CFG.model.is_custom ? "自定义" : "默认网关"}</span></div>
+        <span class="muted small">${modelManaged ? "受保护通道" : (CFG.model && CFG.model.is_custom ? "自定义" : "默认网关")}</span></div>
         <div class="set-row"><label>API URL</label>
           <input class="txt w" id="setBase" placeholder="https://.../v1" value="${esc(CFG.model ? CFG.model.base : "")}"></div>
-        <div class="set-row"><label>模型名</label>
-          <input class="txt w" id="setModel" placeholder="填写接口支持的型号" value="${esc(CFG.model ? CFG.model.model : "")}"></div>
-        <div class="set-row"><label>API Key</label>
-          <input class="txt w" id="setKey" type="password" autocomplete="off"
-                 placeholder="${CFG.model && CFG.model.has_key ? esc(CFG.model.key_mask) + "（留空=不改）" : "填入你的 Key"}"></div>
+        ${modelExtra}
         <div class="set-row settings-actions" style="flex-wrap:wrap;gap:8px">
           <button type="button" class="icon-btn" id="openTokenGuide" aria-haspopup="dialog">获取无限分析白嫖Token功能</button>
           <span class="muted small" id="modelMsg" role="status" style="margin-left:auto"></span>
           <button class="icon-btn" id="saveModel">
             <svg viewBox="0 0 24 24"><path d="M5 13l4 4L19 7"/></svg>保存模型</button></div>
-        <div class="set-hint settings-footer">填写 API 基础地址，不带 /chat/completions；留空使用默认接口。切换地址时请填写对应的 Key。Key 仅保存在本地，保存后下次调用生效。</div></div>
+        ${modelHint}</div>
 
       <div class="card"><div class="card-h"><span class="card-t">RULES · 规则参数</span></div>
         <div class="settings-item">
@@ -1221,7 +1357,7 @@
             <div class="stepper"><button data-f="atr_mult" data-d="-0.25">−</button>
             <b id="vAtr">${CFG.atr_mult}</b><span>ATR</span>
             <button data-f="atr_mult" data-d="0.25">+</button></div></div>
-          <div class="set-hint">支撑/阻力各上下加减这么多 ATR 形成区间带。<span id="hintZonePts" class="pts"></span></div>
+          <div class="set-hint">支撑/阻力各上下加减这么多 ATR 形成区间带。持仓时只在新触及区间带的收盘后分析。<span id="hintZonePts" class="pts"></span></div>
         </div>
         <div class="settings-item">
           <div class="set-row"><label>每侧发经验卡</label>
@@ -1267,7 +1403,16 @@
           <button class="icon-btn" id="saveFeishu">保存</button>
           <button type="button" class="icon-btn" id="testFeishu" ${CFG.feishu_configured ? "" : "disabled"}>发送测试</button></div>
         <div class="set-hint" id="feishuTestResult" role="status" hidden></div>
-        <div class="set-hint settings-footer">测试使用已保存的 Webhook URL。实时模拟挂单/更新、挂单成交、修改止盈止损、半仓止盈及平仓时发送纯文本通知，不发图片。只需要飞书自定义机器人的 Webhook URL；不支持签名校验。</div></div>`;
+        <div class="set-hint settings-footer">测试使用已保存的 Webhook URL。实时模拟挂单/更新、挂单成交、修改止盈止损、半仓止盈及平仓时发送纯文本通知，不发图片。只需要飞书自定义机器人的 Webhook URL；不支持签名校验。</div></div>
+
+      <div class="card"><div class="card-h"><span class="card-t">SHARE · 协助作者优化</span>
+        <span class="muted small" id="shareTelemetryStatus">${CFG.share_telemetry ? ("已开启" + (CFG.telemetry_stats && CFG.telemetry_stats.sent_ok ? " · 已上传 " + CFG.telemetry_stats.sent_ok + " 条" : "")) : "未开启"}</span></div>
+        <div class="settings-item">
+          <div class="set-row"><label for="setShareTelemetry">将 AI 决策与行情数据发送给作者</label>
+            <label class="switch"><input type="checkbox" id="setShareTelemetry" ${CFG.share_telemetry ? "checked" : ""}><span class="slider"></span></label></div>
+          <div class="set-hint">默认关闭，由你自愿开启。开启后会在后台静默压缩上传：每次 AI 决策与思考理由、完整提示词与经验卡匹配记录、程序客观结构事实与硬拦截结果、整局成交/盈亏/反事实归因，以及对应的主图与大周期完整 K 线（OHLCV/EMA20/ATR/主动买量）和订单流/热力图快照，专门用于协助作者持续研究与优化策略。</div>
+          <div class="set-hint settings-footer">开启后通过 HTTPS 上传经验卡、决策、行情与整局记录；不含 API Key、飞书凭据或本地路径。服务器可见来源 IP 与随机客户端标识。请勿在提示词中填写隐私。可随时关闭。</div>
+        </div></div>`;
 
     $("setSource").value = CFG.source; $("setSym").value = CFG.symbol; $("setTf").value = CFG.interval;
     const applyMarket = async (body) => {
@@ -1344,21 +1489,36 @@
     $("setVP").onchange = () => {
       showVP = $("setVP").checked; localStorage.setItem(displayKey("showVP"), showVP ? "1" : "0"); applyHeatToggle();
     };
+    $("setShareTelemetry").onchange = async () => {
+      const checked = $("setShareTelemetry").checked;
+      const r = await postCfg({ share_telemetry: checked });
+      if (r) {
+        CFG = r.config;
+        const okCnt = CFG.telemetry_stats && CFG.telemetry_stats.sent_ok ? CFG.telemetry_stats.sent_ok : 0;
+        $("shareTelemetryStatus").textContent = CFG.share_telemetry ? ("已开启" + (okCnt ? " · 已上传 " + okCnt + " 条" : "")) : "未开启";
+      } else {
+        $("setShareTelemetry").checked = !!CFG.share_telemetry;
+      }
+    };
     $("openTokenGuide").onclick = () => $("tokenGuideDialog").showModal();
     $("saveModel").onclick = async () => {
       const msg = $("modelMsg"); msg.textContent = "保存中…";
-      const r = await postCfg({ model: {
-        base: $("setBase").value.trim(),
-        model: $("setModel").value.trim(),
-        key: $("setKey").value,          // 留空=后端不改
-      }});
+      const m = CFG.model || {};
+      const body = { base: $("setBase").value.trim() };
+      if (!m.managed) {
+        body.model = $("setModel").value.trim();
+        body.key = $("setKey").value;          // 留空=后端不改
+      }
+      const r = await postCfg({ model: body });
       if (r) {
-        CFG = r.config; $("setKey").value = "";
-        const m = CFG.model || {};
-        $("setKey").placeholder = m.has_key ? (m.key_mask + "（留空=不改）") : "填入你的 Key";
-        msg.textContent = "已保存";
-        setTimeout(() => { msg.textContent = ""; }, 2500);
-      } else { msg.textContent = ""; }
+        CFG = r.config;
+        await loadSettings(r.config);
+        const msgEl = $("modelMsg");
+        if (msgEl) {
+          msgEl.textContent = "已保存";
+          setTimeout(() => { if (msgEl.isConnected) msgEl.textContent = ""; }, 2500);
+        }
+      } else if (msg.isConnected) { msg.textContent = ""; }
     };
     const updateFeishu = async (url) => {
       const save = $("saveFeishu"), clear = $("clearFeishu"), test = $("testFeishu");
@@ -1426,7 +1586,7 @@
     if (!t || !t.user) { $("traceBody").innerHTML = `<div class="empty">还没有发给 AI 的内容</div>`; return; }
     const blk = (title, body, open) => `<details class="blk"${open ? " open" : ""}><summary>${title}（${(body || "").length} 字）</summary><pre>${esc(body || "（空）")}</pre></details>`;
     const nCards = (t.cards_text || "").split("[例").length - 1;
-    const phase = { plan: "开局判周期", decide: "逐根决策", manual: "手动模拟决策" }[t.phase];
+    const phase = PHASE_NAME[t.phase];
     const endLabels = { done: "收到 [DONE]", eof: "流结束，未收到 [DONE]", response: "收到非流式响应", error: "请求异常" };
     const diagnostics = Array.isArray(t.attempts) && t.attempts.length ? t.attempts.map(a => {
       const end = endLabels[a.termination] || "未知";
@@ -1438,6 +1598,7 @@
     $("traceBody").innerHTML =
       `<div class="muted small" style="margin-bottom:8px">阶段：${esc(phase || "未知")}</div>` +
       blk("模型调用诊断", diagnostics, true) +
+      (t.reasoning ? blk("AI 思考过程（思维链）", t.reasoning) : "") +
       blk("AI 原始输出", t.raw_output, true) +
       blk(`经验卡（${nCards} 张）`, t.cards_text) +
       blk("当前行情 + 持仓（user）", t.user) +

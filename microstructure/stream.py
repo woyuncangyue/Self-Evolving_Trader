@@ -91,13 +91,12 @@ class MarketStream:
 
     def _url(self, kind):
         suffix = 'depth@100ms' if kind == 'depth' else 'aggTrade'
-        # Public market-data-only domain; stream.binance.com is blocked on some networks.
-        base = 'data-stream.binance.vision' if self.spot else (
+        base = 'stream.binance.com:443' if self.spot else (
             'fstream.binance.com/public' if kind == 'depth' else 'fstream.binance.com/market')
         return f'wss://{base}/ws/{self.symbol.lower()}@{suffix}'
 
     def _bootstrap(self):
-        url = ('https://data-api.binance.vision/api/v3/depth' if self.spot else
+        url = ('https://api.binance.com/api/v3/depth' if self.spot else
                'https://fapi.binance.com/fapi/v1/depth')
         response = httpx.get(url, params={'symbol': self.symbol, 'limit': 1000}, timeout=6)
         response.raise_for_status()
@@ -133,8 +132,7 @@ class MarketStream:
                 if not self._stop.is_set():
                     with self._lock:
                         self._errors[kind] = type(exc).__name__
-                    log.warning('%s %s stream reset: %s: %s',
-                                self.symbol, kind, type(exc).__name__, str(exc)[:120])
+                    log.warning('%s %s stream reset: %s', self.symbol, kind, type(exc).__name__)
             finally:
                 with self._lock:
                     self._sockets.pop(kind, None)

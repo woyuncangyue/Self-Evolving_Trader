@@ -19,6 +19,7 @@ from starlette.concurrency import run_in_threadpool
 from sim import config as C
 from sim.config import CYCLES
 from web.card_browser import browse_cards
+from web.entry_browser import browse as browse_entries, detail as entry_detail
 from web.live import LiveEngine, saved_market
 
 STATIC = Path(__file__).resolve().parent / "static"
@@ -41,6 +42,11 @@ else:
 @app.on_event("startup")
 def _start():
     import threading
+    from sim import card_files
+    # Finish upgrading before starting any writers or serving requests.
+    for cycle in CYCLES:
+        card_files.migrate(C.CARDS_DIR / (cycle + '.jsonl'), 'card_id')
+        card_files.migrate(ROOT / 'knowledge' / 'entry_cards' / (cycle + '.jsonl'), 'id')
     threading.Thread(target=(manager or engine).start, daemon=True).start()
 
 
@@ -142,6 +148,29 @@ def api_experience_cards(source: str = "backtest", cycle: str = CYCLES[0], page:
     return JSONResponse(browse_cards(source, cycle, page), headers={"Cache-Control": "no-store"})
 
 
+@app.get("/api/entry-learning")
+def api_entry_learning(view: str = "cards", offset: int = Query(0, ge=0),
+                       limit: int = Query(30, ge=1, le=100), label: str = "",
+                       symbol: str = ""):
+    """独立的入场反事实案例库；不混入原有盈亏经验卡与真实账户收益。"""
+    if view not in ("cards", "reviews", "pending"):
+        return JSONResponse({"error": "无效的查看类型"}, status_code=400)
+    try:
+        data = browse_entries(label=label, symbol=symbol, offset=offset,
+                              limit=limit, view=view)
+    except ValueError as exc:
+        return JSONResponse({"error": str(exc)}, status_code=400)
+    return JSONResponse(data, headers={"Cache-Control": "no-store"})
+
+
+@app.get("/api/entry-learning/{card_id}")
+def api_entry_learning_detail(card_id: str):
+    data = entry_detail(card_id)
+    if data is None:
+        return JSONResponse({"error": "未找到该入场案例"}, status_code=404)
+    return JSONResponse(data, headers={"Cache-Control": "no-store"})
+
+
 @app.post("/api/feishu/test")
 def api_feishu_test(req: Request):
     if req.headers.get("content-type", "").split(";", 1)[0].strip().lower() != "application/json":
@@ -168,4 +197,4 @@ if VIZ.exists():
 
 if __name__ == "__main__":
     import uvicorn
-    uvicorn.run(app, host="0.0.0.0", port=PORT, log_level="warning")
+    uvicorn.run(app, host="127.0.0.1", port=PORT, log_level="warning")

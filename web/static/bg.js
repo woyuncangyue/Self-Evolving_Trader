@@ -58,15 +58,43 @@
                             c: Math.random() < .5 ? "94,234,212" : "129,140,248" });
   }
 
-  let last = performance.now(), running = true;
+  let last = performance.now(), visible = !document.hidden, enabled = true, raf = 0;
   function frame(now) {
-    if (!running) return;
+    raf = 0;
+    if (!enabled || !visible || reduce) return;
     const dt = Math.min(48, now - last); last = now;
     mouse.x += (mouse.tx - mouse.x) * .05; mouse.y += (mouse.ty - mouse.y) * .05;
     const px = mouse.x - .5, py = mouse.y - .5;
     drawGlyphs(dt, px, py); drawNeural(dt, now, px, py);
-    requestAnimationFrame(frame);
+    raf = requestAnimationFrame(frame);
   }
+
+  function clearCanvases() {
+    n.clearRect(0, 0, W, H);
+    g.clearRect(0, 0, W, H);
+  }
+
+  function paint() {
+    if (!enabled || !visible) return;
+    if (reduce) {
+      drawGlyphs(16, 0, 0);
+      drawNeural(16, performance.now(), 0, 0);
+    } else if (!raf) {
+      last = performance.now();
+      raf = requestAnimationFrame(frame);
+    }
+  }
+
+  // 背景动效内部入口；由 app.js 的统一 WebEffects 开关调用，不隐藏业务图表。
+  window.__backgroundEffects = { setEnabled(value) {
+    enabled = value !== false;
+    if (!enabled) {
+      if (raf) { cancelAnimationFrame(raf); raf = 0; }
+      clearCanvases();
+      return;
+    }
+    paint();
+  } };
 
   function drawGlyphs(dt, px, py) {
     g.clearRect(0, 0, W, H); g.textAlign = "center"; g.textBaseline = "middle";
@@ -123,12 +151,16 @@
   }
 
   addEventListener("pointermove", e => { mouse.tx = e.clientX / W; mouse.ty = e.clientY / H; }, { passive: true });
-  addEventListener("resize", () => { clearTimeout(window.__bgR); window.__bgR = setTimeout(resize, 150); });
+  addEventListener("resize", () => {
+    clearTimeout(window.__bgR);
+    window.__bgR = setTimeout(() => { resize(); if (enabled) paint(); else clearCanvases(); }, 150);
+  });
   document.addEventListener("visibilitychange", () => {
-    if (document.hidden) running = false;
-    else if (!running) { running = true; last = performance.now(); requestAnimationFrame(frame); }
+    visible = !document.hidden;
+    if (!visible) {
+      if (raf) { cancelAnimationFrame(raf); raf = 0; }
+    } else paint();
   });
   resize();
-  if (reduce) { drawGlyphs(16, 0, 0); drawNeural(16, performance.now(), 0, 0); }
-  else requestAnimationFrame(frame);
+  paint();
 })();

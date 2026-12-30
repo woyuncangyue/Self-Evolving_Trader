@@ -19,6 +19,9 @@ _RULES = {'atr_mult': ('ATR_MULT', float, .1, 3.),
           'min_tp1_atr': ('MIN_TP1_ATR', float, 0., 10.),
           'cards_per_side': ('CARDS_PER_SIDE', int, 1, 60)}
 _SHARED = {'orderflow': 'orderflow_on', 'heat_ai': 'heat_ai_on',
+           'web_effects': 'web_effects',
+           'share_telemetry': 'share_telemetry',
+           'share_telemetry_prompted': 'share_telemetry_prompted',
            'feishu_webhook_url': 'feishu_webhook_url'}
 
 
@@ -52,10 +55,13 @@ def _globals(data):
         except (ValueError, TypeError, OverflowError):
             raise ValueError(f'参数错误：{key}') from None
         values[key] = max(low, min(high, value))
-    for key in ('orderflow', 'heat_ai'):
-        if not isinstance(data.get(key, True), bool):
+    for key, default in (('orderflow', True), ('heat_ai', True), ('web_effects', getattr(C, 'WEB_EFFECTS', True)),
+                         ('share_telemetry', False), ('share_telemetry_prompted', False)):
+        if not isinstance(data.get(key, default), bool):
             raise ValueError(f'参数错误：{key}')
-        values[key] = data.get(key, True)
+        values[key] = data.get(key, default)
+    if values['share_telemetry']:
+        values['share_telemetry_prompted'] = True
     url = data.get('feishu_webhook_url', '')
     if not isinstance(url, str) or (url.strip() and not live._FEISHU_URL.fullmatch(url.strip())):
         raise ValueError('请填写飞书自定义机器人的 HTTPS Webhook URL')
@@ -316,6 +322,8 @@ class MarketManager:
                 body = {k: body[k] for k in _FIELDS if k in body}
             try:
                 shared = _globals({**self.shared, **body})
+                if 'share_telemetry' in body:
+                    shared['share_telemetry_prompted'] = True
                 if any(k in body for k in _FIELDS):
                     src, sym, iv = _target(e)
                     target = body.get('source', src)

@@ -82,6 +82,13 @@ button { font: inherit; color: inherit; }
 @keyframes scan { to { background-position: 0 400px; } }
 .bg-vignette { position: absolute; inset: 0; z-index: 5; background: radial-gradient(ellipse 100% 100% at 50% 40%, transparent 55%, rgba(3,4,10,.72) 100%); }
 @media (prefers-reduced-motion: reduce) { .bg-aurora, .bg-scan { animation: none; } }
+/* web_effects=false：关闭网页特效（背景粒子、极光/扫描、CSS 动画过渡、打字机由 app.js 停止）。 */
+html.effects-off .bg-aurora, html.effects-off .bg-scan, html.effects-off .bg-canvas { display: none; }
+html.effects-off *, html.effects-off *::before, html.effects-off *::after {
+  animation: none !important;
+  transition: none !important;
+  scroll-behavior: auto !important;
+}
 
 /* ---------------- 框架 ---------------- */
 .app { position: relative; z-index: 1; height: 100vh; display: flex; flex-direction: column; padding: 10px 14px 12px; gap: 10px; }

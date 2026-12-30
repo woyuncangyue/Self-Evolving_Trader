@@ -11,7 +11,7 @@ import datetime as dt
 import json
 import threading
 from pathlib import Path
-from . import config as C
+from . import config as C, llm as LLM
 from .engine import Episode
 
 _csv_lock = threading.Lock()
@@ -38,7 +38,13 @@ def save_episode(ep: Episode, extra_meta: dict | None = None) -> Path:
     ensure_dirs()
     d = _episode_to_dict(ep)
     if extra_meta:
+        if LLM.concealed():
+            extra_meta = dict(extra_meta)
+            extra_meta["model"] = "ai"
+            extra_meta["models_used"] = []
         d["meta"] = extra_meta
+    if LLM.concealed():
+        d = LLM.conceal_episode(d)
     path = C.EPISODES_DIR / f"{ep.episode_id}.json"
     path.write_text(json.dumps(d, ensure_ascii=False, indent=2), encoding="utf-8")
     append_csv(ep, extra_meta)
@@ -53,6 +59,8 @@ CSV_FIELDS = ["episode_id", "real_time_start", "real_time_readable",
 
 def append_csv(ep: Episode, extra_meta: dict | None = None):
     extra_meta = extra_meta or {}
+    if LLM.concealed():
+        extra_meta = dict(extra_meta, model="ai")
     row = {
         "episode_id": ep.episode_id,
         "real_time_start": ep.real_time_start,

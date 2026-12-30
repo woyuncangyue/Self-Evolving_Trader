@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>入场经验 · Self-Evolving Trader</title>
+  <link rel="icon" href="/static/logo.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="./entry.css">
+  <script defer src="./entry.js"></script>
+</head>
+<body>
+  <main>
+    <header>
+      <a href="/" class="brand"><img src="/static/logo.svg" alt="" width="30" height="30">Self-Evolving Trader<span> / 工作台</span></a>
+      <button id="refresh" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11a8 8 0 1 0-2 6M20 4v7h-7"/></svg>刷新</button>
+    </header>
+    <h1>入场经验</h1>
+    <p class="muted">同一笔挂单，比较不同入场方式。影子订单仅用于模拟复盘，不计入账户盈亏。</p>
+    <div id="stats" class="stats" aria-label="全库概览"></div>
+    <section class="panel" aria-label="案例浏览">
+      <div class="toolbar">
+        <nav id="tabs" aria-label="查看内容">
+          <button type="button" data-view="cards" aria-pressed="true">入场经验卡</button>
+          <button type="button" data-view="reviews" aria-pressed="false">影子复盘</button>
+          <button type="button" data-view="pending" aria-pressed="false">正在跟踪</button>
+        </nav>
+        <form id="filters">
+          <select id="label" aria-label="案例类型"><option value="">全部类型</option></select>
+          <input id="symbol" type="search" maxlength="100" placeholder="交易品种" aria-label="按品种查询" spellcheck="false" autocomplete="off">
+          <button type="submit">查询</button>
+          <button id="reset" type="button">重置</button>
+        </form>
+      </div>
+      <p id="message" role="status"></p>
+      <div id="list"></div>
+      <footer>
+        <span class="muted" id="range"></span>
+        <button type="button" id="prev" disabled>上一页</button>
+        <button type="button" id="next" disabled>下一页</button>
+      </footer>
+    </section>
+    <p class="note">R 表示每笔交易的初始风险。案例记录的是特定历史行情，不代表未来收益。时间按本机时区显示。</p>
+  </main>
+  <dialog id="detail" aria-labelledby="title">
+    <div class="heading"><h2 id="title">案例详情</h2><button id="close" type="button" aria-label="关闭详情" autofocus>关闭</button></div>
+    <div id="content"></div>
+  </dialog>
+</body>
+</html>
